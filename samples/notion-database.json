@@ -1,0 +1,61 @@
+{
+  "database": {
+    "object": "database",
+    "id": "demo-db",
+    "title": [{ "type": "text", "plain_text": "Tasks — imported from Notion" }],
+    "icon": { "type": "emoji", "emoji": "✅" },
+    "properties": {
+      "Name": { "id": "title", "name": "Name", "type": "title" },
+      "Status": { "id": "st", "name": "Status", "type": "select", "select": { "options": [
+        { "name": "Todo", "color": "gray" },
+        { "name": "In progress", "color": "blue" },
+        { "name": "Done", "color": "green" }
+      ] } },
+      "Priority": { "id": "pr", "name": "Priority", "type": "select", "select": { "options": [
+        { "name": "Low", "color": "yellow" },
+        { "name": "High", "color": "red" }
+      ] } },
+      "Tags": { "id": "tg", "name": "Tags", "type": "multi_select", "multi_select": { "options": [
+        { "name": "backend", "color": "purple" },
+        { "name": "design", "color": "pink" },
+        { "name": "research", "color": "orange" }
+      ] } },
+      "Estimate": { "id": "es", "name": "Estimate", "type": "number", "number": {} },
+      "Done": { "id": "dn", "name": "Done", "type": "checkbox", "checkbox": {} },
+      "Due": { "id": "du", "name": "Due", "type": "date", "date": {} },
+      "Link": { "id": "ln", "name": "Link", "type": "url", "url": {} }
+    }
+  },
+  "rows": [
+    { "object": "page", "properties": {
+      "Name": { "type": "title", "title": [{ "plain_text": "Reverse-engineer Pages API" }] },
+      "Status": { "type": "select", "select": { "name": "Done" } },
+      "Priority": { "type": "select", "select": { "name": "High" } },
+      "Tags": { "type": "multi_select", "multi_select": [{ "name": "research" }, { "name": "backend" }] },
+      "Estimate": { "type": "number", "number": 5 },
+      "Done": { "type": "checkbox", "checkbox": true },
+      "Due": { "type": "date", "date": { "start": "2026-12-01" } },
+      "Link": { "type": "url", "url": "https://docs.drime.cloud" }
+    } },
+    { "object": "page", "properties": {
+      "Name": { "type": "title", "title": [{ "plain_text": "Build the adapter core" }] },
+      "Status": { "type": "select", "select": { "name": "In progress" } },
+      "Priority": { "type": "select", "select": { "name": "High" } },
+      "Tags": { "type": "multi_select", "multi_select": [{ "name": "backend" }] },
+      "Estimate": { "type": "number", "number": 8 },
+      "Done": { "type": "checkbox", "checkbox": false },
+      "Due": { "type": "date", "date": { "start": "2026-12-08" } },
+      "Link": { "type": "url", "url": "https://www.blocknotejs.org" }
+    } },
+    { "object": "page", "properties": {
+      "Name": { "type": "title", "title": [{ "plain_text": "Design the Notion-compatible facade" }] },
+      "Status": { "type": "select", "select": { "name": "Todo" } },
+      "Priority": { "type": "select", "select": { "name": "Low" } },
+      "Tags": { "type": "multi_select", "multi_select": [{ "name": "design" }, { "name": "research" }] },
+      "Estimate": { "type": "number", "number": 3 },
+      "Done": { "type": "checkbox", "checkbox": false },
+      "Due": { "type": "date", "date": { "start": "2026-12-15" } },
+      "Link": { "type": "url", "url": "https://developers.notion.com" }
+    } }
+  ]
+}

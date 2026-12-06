@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Drime ⇄ Notion",
+  "version": "0.1.0",
+  "description": "One-click transfer between Notion and Drime Pages, over the shared drime-notion engine.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://api.notion.com/*",
+    "https://app.drime.cloud/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Drime ⇄ Notion"
+  }
+}

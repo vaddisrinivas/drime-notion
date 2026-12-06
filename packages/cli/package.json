@@ -1,0 +1,20 @@
+{
+  "name": "@drime-notion/cli",
+  "version": "0.1.0",
+  "description": "CLI shell over @drime-notion/core: export/apply/move/migrate between Notion and Drime, plus a Notion-API-compatible facade server.",
+  "type": "module",
+  "bin": {
+    "drime-notion": "./src/cli.ts"
+  },
+  "scripts": {
+    "start": "node src/cli.ts",
+    "serve": "node src/server.ts"
+  },
+  "dependencies": {
+    "@drime-notion/core": "*"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,35 @@
+{
+  "title": "Product Spec — imported from Notion",
+  "page": { "icon": { "type": "emoji", "emoji": "🚀" } },
+  "blocks": [
+    { "object": "block", "type": "heading_1", "heading_1": { "rich_text": [{ "type": "text", "plain_text": "Product Spec", "annotations": {} }] } },
+    { "object": "block", "type": "paragraph", "paragraph": { "rich_text": [
+      { "type": "text", "plain_text": "This page was migrated from Notion with ", "annotations": {} },
+      { "type": "text", "plain_text": "bold", "annotations": { "bold": true } },
+      { "type": "text", "plain_text": ", ", "annotations": {} },
+      { "type": "text", "plain_text": "italic", "annotations": { "italic": true } },
+      { "type": "text", "plain_text": ", ", "annotations": {} },
+      { "type": "text", "plain_text": "code", "annotations": { "code": true } },
+      { "type": "text", "plain_text": " and a ", "annotations": {} },
+      { "type": "text", "plain_text": "link", "annotations": {}, "href": "https://drime.cloud" },
+      { "type": "text", "plain_text": " preserved.", "annotations": {} }
+    ] } },
+    { "object": "block", "type": "heading_2", "heading_2": { "rich_text": [{ "type": "text", "plain_text": "Goals", "annotations": {} }] } },
+    { "object": "block", "type": "bulleted_list_item", "bulleted_list_item": { "rich_text": [{ "type": "text", "plain_text": "Remove the Notion switching barrier", "annotations": {} }] } },
+    { "object": "block", "type": "bulleted_list_item", "bulleted_list_item": { "rich_text": [{ "type": "text", "plain_text": "High-fidelity block mapping", "annotations": {} }] } },
+    { "object": "block", "type": "heading_2", "heading_2": { "rich_text": [{ "type": "text", "plain_text": "Checklist", "annotations": {} }] } },
+    { "object": "block", "type": "to_do", "to_do": { "checked": true, "rich_text": [{ "type": "text", "plain_text": "Reverse-engineer Drime Pages API", "annotations": {} }] } },
+    { "object": "block", "type": "to_do", "to_do": { "checked": false, "rich_text": [{ "type": "text", "plain_text": "Ship the importer", "annotations": {} }] } },
+    { "object": "block", "type": "numbered_list_item", "numbered_list_item": { "rich_text": [{ "type": "text", "plain_text": "Read Notion", "annotations": {} }] } },
+    { "object": "block", "type": "numbered_list_item", "numbered_list_item": { "rich_text": [{ "type": "text", "plain_text": "Map to IR", "annotations": {} }] } },
+    { "object": "block", "type": "numbered_list_item", "numbered_list_item": { "rich_text": [{ "type": "text", "plain_text": "Write to Drime", "annotations": {} }] } },
+    { "object": "block", "type": "toggle", "toggle": { "rich_text": [{ "type": "text", "plain_text": "Details (click to expand)", "annotations": {} }], "children": [
+      { "object": "block", "type": "paragraph", "paragraph": { "rich_text": [{ "type": "text", "plain_text": "Nested content is preserved inside toggles.", "annotations": {} }] } }
+    ] } },
+    { "object": "block", "type": "quote", "quote": { "rich_text": [{ "type": "text", "plain_text": "The best migration is the one the user never notices.", "annotations": {} }] } },
+    { "object": "block", "type": "callout", "callout": { "icon": { "type": "emoji", "emoji": "💡" }, "rich_text": [{ "type": "text", "plain_text": "Callouts carry over too.", "annotations": {} }] } },
+    { "object": "block", "type": "code", "code": { "language": "python", "rich_text": [{ "type": "text", "plain_text": "print('hello from Drime')", "annotations": {} }] } },
+    { "object": "block", "type": "divider", "divider": {} },
+    { "object": "block", "type": "paragraph", "paragraph": { "rich_text": [{ "type": "text", "plain_text": "End of imported spec.", "annotations": {} }] } }
+  ]
+}

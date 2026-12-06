@@ -1,0 +1,30 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { font: 13px system-ui, sans-serif; width: 300px; padding: 12px; margin: 0; }
+      h1 { font-size: 14px; margin: 0 0 10px; }
+      label { display: block; margin: 8px 0 2px; color: #444; }
+      input, select { width: 100%; box-sizing: border-box; padding: 5px; }
+      button { margin-top: 12px; width: 100%; padding: 7px; font-weight: 600; cursor: pointer; }
+      #out { margin-top: 10px; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+      .muted { color: #888; font-size: 11px; }
+    </style>
+  </head>
+  <body>
+    <h1>Drime ⇄ Notion</h1>
+    <label>Direction</label>
+    <select id="dir">
+      <option value="notion:drime">Notion → Drime</option>
+      <option value="drime:notion">Drime → Notion</option>
+    </select>
+    <label>Source id <span class="muted">(Notion page id / Drime uuid)</span></label>
+    <input id="id" placeholder="abc123… or a-uuid" />
+    <label id="parentLabel" style="display:none">Notion parent page id</label>
+    <input id="parent" style="display:none" placeholder="parent page id" />
+    <button id="go">Transfer</button>
+    <div id="out" class="muted">Tokens are read from extension storage (set once in options).</div>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
