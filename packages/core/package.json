@@ -4,8 +4,46 @@
   "description": "Portable Notion<->Drime engine: canonical IR, block/database mappers, the .drime.json hub, and fetch-only network clients. No node:* imports, so it runs in Node, the browser, and an extension service worker.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
   },
   "sideEffects": false,
-  "license": "MIT"
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-packages.mjs core",
+    "prepack": "node ../../scripts/build-packages.mjs core"
+  },
+  "keywords": [
+    "notion",
+    "drime",
+    "blocknote",
+    "interop",
+    "portable",
+    "fetch"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vaddisrinivas/drime-notion.git"
+  },
+  "homepage": "https://github.com/vaddisrinivas/drime-notion#readme",
+  "bugs": {
+    "url": "https://github.com/vaddisrinivas/drime-notion/issues"
+  },
+  "author": "vaddisrinivas",
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }

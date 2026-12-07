@@ -1,20 +1,49 @@
 {
-  "name": "@drime-notion/cli",
+  "name": "drime-notion",
   "version": "0.1.0",
-  "description": "CLI shell over @drime-notion/core: export/apply/move/migrate between Notion and Drime, plus a Notion-API-compatible facade server.",
+  "description": "Migrate, back up and sync Notion <-> Drime Pages from the command line (page trees, databases, row bodies). Includes a Notion-API-compatible facade server.",
   "type": "module",
   "bin": {
-    "drime-notion": "./src/cli.ts"
+    "drime-notion": "dist/cli.js",
+    "drime-notion-server": "dist/server.js"
   },
   "scripts": {
     "start": "node src/cli.ts",
-    "serve": "node src/server.ts"
-  },
-  "dependencies": {
-    "@drime-notion/core": "*"
+    "serve": "node src/server.ts",
+    "build": "node ../../scripts/build-packages.mjs cli",
+    "prepack": "node ../../scripts/build-packages.mjs cli"
   },
   "engines": {
     "node": ">=22"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "notion",
+    "drime",
+    "migration",
+    "backup",
+    "cli",
+    "blocknote",
+    "pages"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vaddisrinivas/drime-notion.git"
+  },
+  "homepage": "https://github.com/vaddisrinivas/drime-notion#readme",
+  "bugs": {
+    "url": "https://github.com/vaddisrinivas/drime-notion/issues"
+  },
+  "author": "vaddisrinivas",
+  "devDependencies": {
+    "@drime-notion/core": "*"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }
