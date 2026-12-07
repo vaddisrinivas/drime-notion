@@ -24,7 +24,7 @@ const commandFiles = existsSync(commandsDir)
   : [];
 
 /** Replace cli.ts's runtime plugin loader + package.json lookup with bundle-safe versions. */
-const inlineCommands = {
+const inlineCommands = (sea = false) => ({
   name: "inline-commands",
   setup(b) {
     b.onLoad({ filter: /packages[\\/]cli[\\/]src[\\/]cli\.ts$/ }, (args) => {
@@ -40,11 +40,17 @@ const inlineCommands = {
         `  return out;\n}\n` +
         `async function __devLoadPlugins(): Promise<Map<string, Command>> {`);
       // dist/cli.js sits next to ../package.json in the published tarball
-      src = src.replace('"../../../package.json"', '"../package.json"');
+      if (sea) {
+        // Single-file executable: no package.json beside it, so embed the version.
+        const v = JSON.parse(readFileSync(p("packages/cli/package.json"), "utf8")).version;
+        const re = /JSON\.parse\(readFileSync\(new URL\("\.\.\/\.\.\/\.\.\/package\.json", import\.meta\.url\), "utf8"\)\)\.version/;
+        if (!re.test(src)) throw new Error("build: cannot find the version lookup in cli.ts - update scripts/build-packages.mjs");
+        src = src.replace(re, JSON.stringify(v));
+      } else src = src.replace('"../../../package.json"', '"../package.json"');
       return { contents: src, loader: "ts" };
     });
   },
-};
+});
 
 const shebang = "#!/usr/bin/env node\n";
 const requireShim = `import { createRequire as __cr } from "node:module"; const require = __cr(import.meta.url);`;
@@ -66,11 +72,21 @@ if (!only || only === "core") {
 if (!only || only === "cli") {
   rmSync(p("packages/cli/dist"), { recursive: true, force: true });
   const banner = { js: shebang + requireShim };
-  await build({ ...common, entryPoints: { cli: p("packages/cli/src/cli.ts") }, outdir: p("packages/cli/dist"), plugins: [inlineCommands], banner });
+  await build({ ...common, entryPoints: { cli: p("packages/cli/src/cli.ts") }, outdir: p("packages/cli/dist"), plugins: [inlineCommands()], banner });
   await build({ ...common, entryPoints: { server: p("packages/cli/src/server.ts") }, outdir: p("packages/cli/dist"), banner });
   singleShebang(p("packages/cli/dist/cli.js"));
   singleShebang(p("packages/cli/dist/server.js"));
   console.log(`cli: dist/cli.js (+ ${commandFiles.length} inlined command module(s)), dist/server.js`);
+}
+if (only === "sea") {
+  // CommonJS bundle for Node SEA (scripts/build-sea.sh). Not part of the default build.
+  rmSync(p("build/sea"), { recursive: true, force: true });
+  await build({
+    ...common, format: "cjs", entryPoints: { cli: p("packages/cli/src/cli.ts") }, outdir: p("build/sea"), outExtension: { ".js": ".cjs" },
+    plugins: [inlineCommands(true)], define: { "import.meta.url": "__importMetaUrl" },
+    banner: { js: `var __importMetaUrl = require("node:url").pathToFileURL(__filename).href;` },
+  });
+  console.log("sea: build/sea/cli.cjs");
 }
 if ((!only || only === "mcp") && existsSync(p("packages/mcp/src/server.ts"))) {
   rmSync(p("packages/mcp/dist"), { recursive: true, force: true });

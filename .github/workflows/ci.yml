@@ -25,4 +25,20 @@ jobs:
       - run: node node_modules/esbuild/install.js
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build -w @drime-notion/extension
+      # core + cli + mcp bundles and the extension
+      - run: npm run build
+      # what `npm publish` would ship: JS only, bins have shebangs
+      - run: npm run pack:check
+      - run: npm run lint:workflows
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node node_modules/esbuild/install.js
+      - run: npm run docs:build

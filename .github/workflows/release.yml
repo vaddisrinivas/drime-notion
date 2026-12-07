@@ -1,0 +1,60 @@
+name: Release binaries
+
+# Builds single-file executables (Node SEA) and attaches them to the GitHub Release.
+# Runs on a v* tag push, or is called by release-please.yml after it cuts a release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to attach binaries to
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  binaries:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, os: ubuntu-latest }
+          - { target: macos-arm64, os: macos-14 }
+          - { target: macos-x64, os: macos-15-intel }
+          - { target: windows-x64, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24 # official build: SEA-capable
+          cache: npm
+      - run: npm ci
+      - run: node node_modules/esbuild/install.js
+      - name: Build binary
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: bash scripts/build-sea.sh
+      - name: Smoke test
+        shell: bash
+        run: |
+          bin=$(ls build/bin/drime-notion-*)
+          "$bin" version
+          "$bin" --help | head -3
+      - name: Checksum
+        shell: bash
+        run: |
+          cd build/bin
+          for f in drime-notion-*; do
+            if command -v sha256sum >/dev/null; then sha256sum "$f" > "$f.sha256"; else shasum -a 256 "$f" > "$f.sha256"; fi
+          done
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          files: |
+            build/bin/drime-notion-*

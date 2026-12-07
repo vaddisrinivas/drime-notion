@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/vaddisrinivas/drime-notion/security/advisories/new
+    about: Report security issues privately, not in a public issue.
+  - name: Troubleshooting guide
+    url: https://vaddisrinivas.github.io/drime-notion/faq
+    about: Common Notion errors (not shared with the integration, workspace mismatch).

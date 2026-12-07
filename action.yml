@@ -1,0 +1,122 @@
+name: Back up Notion to Drime
+description: Migrate (and incrementally re-sync) a Notion page tree into Drime Pages with drime-notion, and upload the ID map as an artifact.
+author: vaddisrinivas
+branding:
+  icon: upload-cloud
+  color: blue
+
+inputs:
+  notion-url:
+    description: Published (public) Notion page URL. No Notion token needed. Use this OR notion-page-id.
+    required: false
+  notion-page-id:
+    description: Notion page id of a page shared with your integration (needs notion-token). Use this OR notion-url.
+    required: false
+  drime-token:
+    description: Drime API token. Store it as a repository secret.
+    required: true
+  notion-token:
+    description: Notion integration token (only for notion-page-id / private workspaces).
+    required: false
+  workspace:
+    description: Drime workspace id (0 = personal).
+    required: false
+    default: "0"
+  incremental:
+    description: Re-sync only changed pages on repeat runs (the ID map is restored from the Actions cache).
+    required: false
+    default: "true"
+  depth:
+    description: Maximum sub-page depth (empty = unlimited).
+    required: false
+  dry-run:
+    description: Read and plan only, write nothing.
+    required: false
+    default: "false"
+  version:
+    description: drime-notion npm version / dist-tag to run.
+    required: false
+    default: latest
+  artifact-name:
+    description: Name of the uploaded ID-map artifact.
+    required: false
+    default: drime-notion-id-map
+
+outputs:
+  result:
+    description: Path to the JSON summary written by `drime-notion migrate --json`.
+    value: ${{ steps.migrate.outputs.result }}
+  manifest:
+    description: Directory containing the ID map(s).
+    value: ${{ steps.migrate.outputs.manifest }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Restore ID map
+      uses: actions/cache/restore@v4
+      with:
+        path: .drime-notion/manifests
+        key: drime-notion-idmap-${{ github.run_id }}
+        restore-keys: drime-notion-idmap-
+
+    - name: Migrate
+      id: migrate
+      shell: bash
+      env:
+        DRIME_API_TOKEN: ${{ inputs.drime-token }}
+        NOTION_TOKEN: ${{ inputs.notion-token }}
+        DRIME_WORKSPACE_ID: ${{ inputs.workspace }}
+        IN_URL: ${{ inputs.notion-url }}
+        IN_PAGE: ${{ inputs.notion-page-id }}
+        IN_INCR: ${{ inputs.incremental }}
+        IN_DEPTH: ${{ inputs.depth }}
+        IN_DRY: ${{ inputs.dry-run }}
+        IN_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        if [ -z "$DRIME_API_TOKEN" ]; then echo "::error::drime-token is required"; exit 1; fi
+        args=(migrate --json --no-history)
+        if [ -n "$IN_URL" ]; then args+=(--url "$IN_URL")
+        elif [ -n "$IN_PAGE" ]; then
+          if [ -z "$NOTION_TOKEN" ]; then echo "::error::notion-token is required with notion-page-id"; exit 1; fi
+          args+=(--from notion --page "$IN_PAGE")
+        else echo "::error::set notion-url or notion-page-id"; exit 1; fi
+        [ "$IN_INCR" = "true" ] && args+=(--incremental)
+        [ "$IN_DRY" = "true" ] && args+=(--dry-run)
+        [ -n "$IN_DEPTH" ] && args+=(--depth "$IN_DEPTH")
+        mkdir -p .drime-notion/manifests
+        result="$RUNNER_TEMP/drime-notion-result.json"
+        set +e
+        npx --yes "drime-notion@${IN_VERSION}" "${args[@]}" > "$result"
+        code=$?
+        set -e
+        echo "result=$result" >> "$GITHUB_OUTPUT"
+        echo "manifest=.drime-notion/manifests" >> "$GITHUB_OUTPUT"
+        {
+          echo "### Notion -> Drime backup"
+          echo '```json'
+          node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));delete r.verify;console.log(JSON.stringify(r,null,2))' "$result" 2>/dev/null || cat "$result"
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+        exit $code
+
+    - name: Save ID map
+      if: ${{ always() && inputs.dry-run != 'true' }}
+      uses: actions/cache/save@v4
+      with:
+        path: .drime-notion/manifests
+        key: drime-notion-idmap-${{ github.run_id }}
+
+    - name: Upload ID map
+      if: ${{ always() && inputs.dry-run != 'true' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: .drime-notion/manifests
+        if-no-files-found: ignore
+        retention-days: 30

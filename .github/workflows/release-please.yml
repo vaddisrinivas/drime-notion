@@ -1,0 +1,70 @@
+name: Release Please
+
+# Conventional commits on main -> a release PR (version bump + CHANGELOG). Merging it
+# creates the tag + GitHub Release; then binaries are attached and (if NPM_TOKEN is
+# set) the packages are published to npm. Opening release PRs needs no extra secret.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@v4
+        with:
+          # A PAT here lets the release PR trigger CI; GITHUB_TOKEN is fine otherwise.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  binaries:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}
+
+  npm-publish:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+    steps:
+      - name: Check NPM_TOKEN
+        id: gate
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::notice title=npm publish skipped::NPM_TOKEN secret is not set. Add an npm automation token to publish."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else echo "run=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      - if: steps.gate.outputs.run == 'true'
+        run: npm ci && node node_modules/esbuild/install.js
+      - if: steps.gate.outputs.run == 'true'
+        run: npm test
+      # order matters: the CLI bundles core, but mcp depends on the published CLI.
+      - if: steps.gate.outputs.run == 'true'
+        run: |
+          npm publish -w @drime-notion/core --provenance --access public
+          npm publish -w drime-notion --provenance --access public
+          npm publish -w @drime-notion/mcp --provenance --access public
