@@ -24,8 +24,8 @@ import type { IRBlock, IRPage, IRDatabase, IRInline } from "../ir.ts";
 import { pagePlainText, hydrateRowBodies, plainText } from "../ir.ts";
 import { uuid } from "../uuid.ts";
 import { pageToBlockNote } from "../mapping/ir-to-blocknote.ts";
-import { buildDatabaseOnNote, inlineDatabaseBlock, type DrimeClient } from "../adapters/drime.ts";
-import { memoryStore, type IdMap, type StateStore } from "./state.ts";
+import { buildDatabaseOnNote, inlineDatabaseBlock, linkDrimeRelations, type DrimeClient, type UploadedFile, type RelationJob } from "../adapters/drime.ts";
+import { memoryStore, targetOf, type IdMap, type StateStore } from "./state.ts";
 
 export interface TreeSource {
   getPageById(id: string): Promise<IRPage>;
@@ -52,6 +52,11 @@ export type MigrateOptions = {
   onEvent?: (e: MigrateEvent) => void;
   /** Called after each database is created (relations pass, sync hooks). */
   onDatabase?: (db: IRDatabase, created: { dbId: string; rowIds: (string | undefined)[]; fieldIds: Record<string, string> }) => Promise<void> | void;
+  /** Relations pass at the end of the run (default true): relation columns
+   *  whose target database was migrated become real Drime relation fields. */
+  relations?: boolean;
+  /** Called for every attachment uploaded into Drime. */
+  onUpload?: (f: UploadedFile) => void;
 };
 
 export type MigrateFailure = { sourceId: string; drimeId: string; title: string; reason: string };
@@ -72,6 +77,8 @@ export type MigrateResult = {
   cancelled: boolean;
   dryRun: boolean;
   idMap: IdMap;
+  /** relation columns converted to real Drime relations by the end pass */
+  relationsLinked?: number;
 };
 
 export class CancelledError extends Error { constructor() { super("cancelled"); this.name = "CancelledError"; } }
@@ -118,15 +125,47 @@ export function blockNotePlain(blocks: any[]): string {
   return out.join("\n");
 }
 
-/** Re-host image urls in a BlockNote doc onto Drime (in place). */
-export async function rehostBodyImages(drime: DrimeClient, blocks: any[], cache: Map<string, string>): Promise<void> {
+/** Re-host image urls in a BlockNote doc onto Drime (in place). Attachment
+ *  blocks (file / video / audio) are copied into Drime too (generic uploader,
+ *  50 MB cap); a failed copy keeps the original url. */
+export async function rehostBodyImages(drime: DrimeClient, blocks: any[], cache: Map<string, string>, onUpload?: (f: UploadedFile) => void): Promise<void> {
   for (const b of blocks ?? []) {
     if (b?.type === "image" && typeof b?.props?.url === "string" && b.props.url) {
       const u = await drime.resolveImageUrl(b.props.url, cache);
       if (u) b.props.url = u;
     }
-    if (Array.isArray(b?.children)) await rehostBodyImages(drime, b.children, cache);
+    if ((b?.type === "file" || b?.type === "video" || b?.type === "audio") && typeof b?.props?.url === "string" && b.props.url) {
+      b.props.url = await drime.resolveFileUrl(b.props.url, cache, { force: true, onUpload });
+    }
+    if (Array.isArray(b?.children)) await rehostBodyImages(drime, b.children, cache, onUpload);
   }
+}
+
+/** Re-point page / database mentions (and synced-block pointers) at the
+ *  migrated Drime pages, in place. `targetUrl(sourceId)` returns the Drime
+ *  url when that source page is (being) migrated; otherwise the source link
+ *  is kept. Returns how many links were re-pointed. */
+export function resolveMentions(blocks: IRBlock[], targetUrl: (sourceId: string) => string | undefined): number {
+  let n = 0;
+  const runs = (rs: IRInline[] | undefined) => {
+    for (const r of rs ?? []) {
+      const m = r.mention;
+      if (m && (m.type === "page" || m.type === "database")) {
+        const u = targetUrl(m.id);
+        if (u) { r.href = u; n++; }
+      }
+    }
+  };
+  const walk = (bs: IRBlock[]) => {
+    for (const b of bs) {
+      runs(b.text);
+      for (const row of b.tableRows ?? []) for (const cell of row) runs(cell);
+      if (b.database) for (const r of b.database.rows) if (r.body) walk(r.body);
+      if (b.children) walk(b.children);
+    }
+  };
+  walk(blocks);
+  return n;
 }
 
 export function skippedBlockNotice(sourceUrl: string): Record<string, unknown> {
@@ -228,12 +267,24 @@ export async function migrateTree(
 
   const seen = new Map<string, string>(); // sourceId -> drime id (this run)
   const inProgress = new Set<string>();
+  const counted = new Set<string>(); // sub-pages already added to `discovered`
   const imageCache = new Map<string, string>();
   const failures: MigrateFailure[] = [];
   const verify: VerifyEntry[] = [];
   let pages = 0, updated = 0, skipped = 0, databases = 0, rows = 0, rowBodies = 0, blocksIsolated = 0;
   let discovered = 1, done = 0;
   const progress = () => emit({ type: "progress", done, discovered });
+  const relationJobs: RelationJob[] = [];
+  // Source page/database id -> its Drime page url (pages, or the note hosting a database).
+  const mentionUrl = (sid: string): string | undefined => {
+    const e = map[sid] ?? map[sid.replace(/-/g, "")];
+    const dashed = /^[0-9a-f]{32}$/i.test(sid) ? `${sid.slice(0, 8)}-${sid.slice(8, 12)}-${sid.slice(12, 16)}-${sid.slice(16, 20)}-${sid.slice(20)}` : sid;
+    const entry = e ?? map[dashed];
+    if (!entry) return seen.has(sid) ? drime.pageUrl(seen.get(sid)!) : undefined;
+    if (entry.kind === "page") return drime.pageUrl(entry.targetId);
+    if (entry.kind === "database" && entry.parentSourceId) { const host = targetOf(map, entry.parentSourceId); return host ? drime.pageUrl(host) : undefined; }
+    return undefined;
+  };
 
   const buildDb = async (noteSourceId: string, noteId: string, db: IRDatabase, depth: number): Promise<{ dbId: string; viewId: string }> => {
     const key = db.sourceId;
@@ -252,7 +303,9 @@ export async function migrateTree(
     databases++; rows += db.rows.length; rowBodies += withBody;
     emit({ type: "database", depth, title: db.title, rows: db.rows.length, rowBodies: withBody });
     if (dry) return { dbId: `dry-db-${databases}`, viewId: "dry-view" };
-    const created = await gate(() => buildDatabaseOnNote(drime, noteId, db));
+    for (const r of db.rows) if (r.body) resolveMentions(r.body, mentionUrl);
+    const created = await gate(() => buildDatabaseOnNote(drime, noteId, db, { onUpload: opts.onUpload }));
+    if (db.properties.some((p) => p.type === "relation" && p.relationDbSourceId)) relationJobs.push({ db, created });
     if (key) map[key] = { kind: "database", targetId: created.dbId, viewId: created.viewId, title: db.title, done: true, parentSourceId: noteSourceId, updatedAt: now() };
     db.rows.forEach((r, i) => {
       const rid = created.rowIds[i];
@@ -299,6 +352,10 @@ export async function migrateTree(
     if (!dry) { map[sourceId] = { ...(prior ?? {}), kind: "page", targetId: drimeId, title, done: false, ...(parentSourceId ? { parentSourceId } : {}), updatedAt: now() }; await persist(); }
     emit({ type: "page", depth, sourceId, title, action: prior?.targetId ? "update" : "create" });
 
+    // Sub-page notes first, so mentions in inline-database rows can link them.
+    const kids = collectBlocks(page.blocks, "child_page").filter((b) => b.sourceId);
+    if (kids.length && depth < maxDepth && collectBlocks(page.blocks, "child_database").length) await createShells(kids, drimeId, depth, sourceId);
+
     // Inline databases -> real Drime databases on this note.
     for (const cdb of collectBlocks(page.blocks, "child_database")) {
       checkCancel();
@@ -316,8 +373,9 @@ export async function migrateTree(
     await walkChildren(page, drimeId, depth, sourceId);
     checkCancel();
 
+    if (!dry) resolveMentions(page.blocks, mentionUrl);
     const content = pageToBlockNote(page);
-    if (!dry && opts.rehostImages !== false) await rehostBodyImages(drime, content, imageCache);
+    if (!dry && opts.rehostImages !== false) await rehostBodyImages(drime, content, imageCache, opts.onUpload);
     if (page.database) {
       try {
         const { dbId, viewId } = await buildDb(sourceId, drimeId, page.database, depth);
@@ -367,7 +425,24 @@ export async function migrateTree(
     const childBlocks = collectBlocks(page.blocks, "child_page").filter((b) => b.sourceId);
     if (!childBlocks.length) return;
     if (depth >= maxDepth) { log(depth, `(max depth; ${childBlocks.length} sub-page(s) left as links)`); return; }
-    discovered += childBlocks.filter((b) => !seen.has(b.sourceId!)).length; progress();
+    await createShells(childBlocks, drimeId, depth, parentSourceId);
+    await Promise.all(childBlocks.map(async (cb) => {
+      try {
+        const id = await go(cb.sourceId!, drimeId, depth + 1, parentSourceId);
+        if (id) cb.targetId = id;
+      } catch (e: any) {
+        if (e instanceof CancelledError) throw e;
+        warn(depth, `sub-page failed (${cb.sourceId}): ${e?.message ?? e}`);
+      }
+    }));
+  }
+
+  /** Create the Drime notes for a page's sub-pages (in source order) before
+   *  anything that may link to them is written (inline databases, body). */
+  async function createShells(childBlocks: IRBlock[], drimeId: string, depth: number, parentSourceId: string) {
+    const fresh = childBlocks.filter((b) => !seen.has(b.sourceId!) && !counted.has(b.sourceId!));
+    for (const b of fresh) counted.add(b.sourceId!);
+    discovered += fresh.length; progress();
     for (const cb of childBlocks) {
       checkCancel();
       const sid = cb.sourceId!;
@@ -381,15 +456,6 @@ export async function migrateTree(
       } catch (e: any) { warn(depth, `could not create sub-page "${titleOf(cb.text)}": ${e?.message ?? e}`); }
     }
     await persist();
-    await Promise.all(childBlocks.map(async (cb) => {
-      try {
-        const id = await go(cb.sourceId!, drimeId, depth + 1, parentSourceId);
-        if (id) cb.targetId = id;
-      } catch (e: any) {
-        if (e instanceof CancelledError) throw e;
-        warn(depth, `sub-page failed (${cb.sourceId}): ${e?.message ?? e}`);
-      }
-    }));
   }
 
   let rootId: string | undefined;
@@ -401,12 +467,24 @@ export async function migrateTree(
     cancelled = true;
     rootId = seen.get(rootSourceId) ?? map[rootSourceId]?.targetId;
   }
+  // End-of-run relations pass: every database now exists, so relation
+  // columns can point at real Drime rows through the shared ID map.
+  let relationsLinked = 0;
+  if (!dry && !cancelled && opts.relations !== false && relationJobs.length) {
+    const lookup = (kind: "database" | "row") => (sid: string) => {
+      const e = map[sid] ?? map[sid.replace(/-/g, "")];
+      return e && e.kind === kind ? e.targetId : undefined;
+    };
+    try {
+      relationsLinked = await linkDrimeRelations(drime, relationJobs, lookup("database"), lookup("row"), (l) => log(0, l));
+    } catch (e: any) { warn(0, `relations pass failed: ${e?.message ?? e}`); }
+  }
   await persist();
   if (!rootId && !cancelled) throw new Error(`could not migrate root page ${rootSourceId}`);
   return {
     rootId: rootId ?? "",
     rootUrl: dry ? "(dry run)" : rootId ? drime.pageUrl(rootId) : "",
     pages, updated, skipped, databases, rows, rowBodies, blocksIsolated, failures, verify, cancelled, dryRun: dry,
-    idMap: map,
+    idMap: map, relationsLinked,
   };
 }

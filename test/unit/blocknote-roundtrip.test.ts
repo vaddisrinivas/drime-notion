@@ -10,9 +10,9 @@ const golden: IRBlock[] = loadJson("test/fixtures/golden-ir.json");
 const roundTrip = (blocks: IRBlock[]) => blockNoteDocToIR(JSON.parse(JSON.stringify(blocks.map(blockToBlockNote))));
 
 // Known lossy fields (documented, asserted separately below):
-//  - bookmark: the caption runs collapse into one plain `title` string (marks lost).
-//  - child_page: BlockNote `subPage` only stores the target note id, so the
-//    round-tripped block has sourceId = targetId and a generic "Sub-page" title.
+//  - bookmark: caption runs ride in a JSON `caption` prop (asserted below).
+//  - child_page: BlockNote `subPage` points at the target note, so the
+//    round-tripped block has sourceId = targetId (title kept in props.title).
 const LOSSY = new Set<IRBlockType>(["bookmark", "child_page"]);
 
 test("golden fixture covers every IRBlockType except child_database", () => {
@@ -29,12 +29,12 @@ test("IR -> BlockNote -> IR is lossless for all non-lossy block types", () => {
   assert.deepEqual(norm(roundTrip(lossless)), norm(lossless));
 });
 
-test("bookmark round trip keeps url and caption text (marks dropped)", () => {
+test("bookmark round trip keeps url and formatted caption", () => {
   const src = golden.find((b) => b.type === "bookmark")!;
   const [out] = roundTrip([src]);
   assert.equal(out.type, "bookmark");
   assert.equal(out.url, src.url);
-  assert.deepEqual(norm(out.text), [{ text: "Drime" }]);
+  assert.deepEqual(norm(out.text), [{ text: "Drime", italic: true }]);
   const [noCaption] = roundTrip([{ type: "bookmark", url: "https://only.url" }]);
   assert.deepEqual(norm(noCaption.text), [{ text: "https://only.url" }]);
 });
@@ -43,10 +43,11 @@ test("child_page with targetId -> subPage -> child_page pointing at the target",
   const src = golden.find((b) => b.type === "child_page")!;
   const bn = blockToBlockNote(src);
   assert.equal(bn.type, "subPage");
-  assert.deepEqual(bn.props, { noteId: "note-42" });
+  assert.deepEqual(bn.props, { noteId: "note-42", title: "Child title" });
   const [out] = roundTrip([src]);
   assert.equal(out.type, "child_page");
   assert.equal(out.sourceId, "note-42");
+  assert.deepEqual(norm(out.text), [{ text: "Child title" }]);
 });
 
 test("BlockNote shapes for key block types", () => {

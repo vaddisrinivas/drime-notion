@@ -1,5 +1,8 @@
-import type { IRPage, IRBlock, IRInline, IRDatabase, IRProperty, IRPropertyType, IRCell } from "../ir.ts";
+import type { IRPage, IRBlock, IRInline, IRDatabase, IRProperty, IRPropertyType, IRCell, IRView, IRFilter, IRFilterOperator, IRDatabaseViewType, IRFileKind } from "../ir.ts";
+import { readableDate } from "../ir.ts";
 import type { SourceAdapter } from "./types.ts";
+import { isDirectFileUrl, syncedPointer } from "../mapping/notion-to-ir.ts";
+import { fileNameOf } from "../mapping/ir-to-blocknote.ts";
 
 /**
  * Public-Notion source: reads a PUBLISHED Notion page (notion.site) via its
@@ -26,11 +29,23 @@ function parseRich(title: any, resolve?: (id: string) => string | null, origin?:
     const text: string = seg[0] ?? "";
     const fmts: any[] = seg[1] ?? [];
     if (text === "‣") {
-      // inline page/person mention: render the referenced name as a link
-      const ref = Array.isArray(fmts) ? fmts.find((f: any) => f[0] === "p" || f[0] === "u") : undefined;
-      if (ref && resolve) {
+      // inline mention: a page (link to it), a person (their name) or a date
+      // (readable text). Page mentions keep the source id so a migrator can
+      // re-point the link at the migrated page.
+      const ref = Array.isArray(fmts) ? fmts.find((f: any) => f[0] === "p" || f[0] === "u" || f[0] === "d") : undefined;
+      if (ref?.[0] === "d" && ref[1]?.start_date) {
+        const d = ref[1];
+        const start = d.start_time ? `${d.start_date}T${d.start_time}` : d.start_date;
+        const end = d.end_date ? (d.end_time ? `${d.end_date}T${d.end_time}` : d.end_date) : undefined;
+        out.push({ text: readableDate(start, end), mention: { type: "date", start, ...(end ? { end } : {}) } });
+      } else if (ref && resolve) {
+        const id = dashId(String(ref[1]));
         const name = resolve(ref[1]);
-        if (name) { out.push({ text: name, ...(ref[0] === "p" && origin ? { href: `${origin}/${String(ref[1]).replace(/-/g, "")}` } : {}) }); }
+        if (ref[0] === "p") {
+          out.push({ text: name || "Untitled", mention: { type: "page", id }, ...(origin ? { href: `${origin}/${id.replace(/-/g, "")}` } : {}) });
+        } else if (name) {
+          out.push({ text: name, mention: { type: "user", id, name } });
+        }
       }
       continue;
     }
@@ -125,6 +140,47 @@ function parseNotionValue(notionType: string, raw: any, resolve: (id: string) =>
   }
 }
 
+const NOTION_VIEW_TYPE: Record<string, IRDatabaseViewType> = {
+  table: "grid", gallery: "gallery", board: "board", list: "list", calendar: "calendar", timeline: "calendar",
+};
+
+// Notion's internal filter operators -> the neutral IR vocabulary.
+const NOTION_FILTER_OP: Record<string, IRFilterOperator> = {
+  string_is: "equals", string_is_not: "not_equals", string_contains: "contains", string_does_not_contain: "not_contains",
+  string_starts_with: "starts_with", string_ends_with: "ends_with",
+  is_empty: "is_empty", is_not_empty: "is_not_empty",
+  number_equals: "equals", number_does_not_equal: "not_equals", number_greater_than: "greater_than", number_less_than: "less_than",
+  number_greater_than_or_equal_to: "greater_or_equal", number_less_than_or_equal_to: "less_or_equal",
+  enum_is: "is_any_of", enum_is_not: "is_none_of", enum_contains: "includes", enum_does_not_contain: "not_includes",
+  date_is: "equals", date_is_before: "before", date_is_after: "after", date_is_on_or_before: "on_or_before", date_is_on_or_after: "on_or_after",
+};
+
+/** One Notion filter -> IR operator + value, or null when it has no faithful
+ *  counterpart (relative dates, relation / person filters, nested groups). */
+export function mapNotionFilter(operator: string, value: any, propType?: string): { operator: IRFilterOperator; value?: IRFilter["value"] } | null {
+  if (operator === "checkbox_is" || operator === "checkbox_is_not") {
+    const v = value?.value ?? value;
+    const checked = (v === true || v === "Yes" || v === "true") !== (operator === "checkbox_is_not");
+    return { operator: checked ? "is_checked" : "is_unchecked" };
+  }
+  const op = NOTION_FILTER_OP[operator];
+  if (!op) return null;
+  if (op === "is_empty" || op === "is_not_empty") return { operator: op };
+  if (value && typeof value === "object" && value.type && value.type !== "exact") return null; // relative / dynamic
+  const raw = value && typeof value === "object" && "value" in value ? value.value : value;
+  if (raw === undefined || raw === null) return null;
+  if (op === "is_any_of" || op === "is_none_of" || op === "includes" || op === "not_includes") {
+    return { operator: op, value: (Array.isArray(raw) ? raw : [raw]).map(String) };
+  }
+  if (typeof raw === "object") {
+    // date value: {type:"date", start_date}; relative dates are skipped
+    if (raw.start_date) return { operator: op, value: String(raw.start_date) };
+    return null;
+  }
+  if (propType === "number") { const n = Number(raw); return Number.isFinite(n) ? { operator: op, value: n } : null; }
+  return { operator: op, value: String(raw) };
+}
+
 export class NotionPublicSource implements SourceAdapter {
   readonly name = "notion-public";
   readonly origin: string;
@@ -191,8 +247,14 @@ export class NotionPublicSource implements SourceAdapter {
         ? `${this.origin}/image/${encodeURIComponent(raw)}?table=block&id=${blockId}&cache=v2`
         : raw;
     }
+    // Newer uploads are stored as "attachment:<id>:<name>": only the proxy serves them.
+    if (raw.startsWith("attachment:")) return `${this.origin}/image/${encodeURIComponent(raw)}?table=block&id=${blockId}&cache=v2`;
     return raw.startsWith("/") ? `https://www.notion.so${raw}` : raw;
   }
+
+  /** Synced source block id -> page where its content was first kept. Lives
+   *  on the source so repeats across pages of one migration collapse. */
+  private synced = new Map<string, { pageId?: string; pageUrl?: string }>();
 
   private collectionToIR(coll: any, rowIds: string[], rowBlocks: Record<string, any>, fallbackName: string, resolve: (id: string) => string | null): IRDatabase {
     const schema = coll?.schema ?? {};
@@ -206,7 +268,22 @@ export class NotionPublicSource implements SourceAdapter {
       const prop: IRProperty = { name: def.name || pid, type: irType, isTitle };
       if ((irType === "select" || irType === "multi_select") && Array.isArray(def.options)) {
         prop.options = def.options.map((o: any) => ({ name: o.value, color: o.color }));
+        // Status: order options group by group (To-do / In progress / Complete).
+        if (def.type === "status" && Array.isArray(def.groups) && def.groups.length) {
+          const byId = new Map<string, any>(def.options.map((o: any) => [o.id, o]));
+          const ordered: { name: string; color?: string; group?: string }[] = [];
+          const used = new Set<string>();
+          for (const g of def.groups) for (const oid of g.optionIds ?? g.option_ids ?? []) {
+            const o = byId.get(oid); if (!o || used.has(oid)) continue;
+            used.add(oid); ordered.push({ name: o.value, color: o.color, group: g.name ?? g.value });
+          }
+          for (const o of def.options) if (!used.has(o.id)) ordered.push({ name: o.value, color: o.color });
+          prop.options = ordered;
+        }
       }
+      if (def.type !== "title" && NOTION_PROP_TYPE[def.type] && def.type !== irType) prop.sourceType = def.type;
+      if (def.type === "formula" || def.type === "rollup") prop.computed = def.type;
+      if (def.type === "relation" && def.collection_id) prop.relationDbSourceId = dashId(def.collection_id);
       props.push(prop);
       meta.push({ pid, name: prop.name, notionType: def.type, isTitle });
     }
@@ -216,6 +293,8 @@ export class NotionPublicSource implements SourceAdapter {
       const rprops = rb.properties ?? {};
       const title = plainOf(rprops[titleMeta?.pid ?? "title"]) || "Untitled";
       const cells: Record<string, IRCell> = {};
+      const relations: Record<string, string[]> = {};
+      const people: Record<string, { name: string; id?: string }[]> = {};
       for (const m of meta) {
         if (m.isTitle) continue;
         if (m.notionType === "file" || m.notionType === "files") {
@@ -224,15 +303,66 @@ export class NotionPublicSource implements SourceAdapter {
         } else {
           cells[m.name] = parseNotionValue(m.notionType, rprops[m.pid], resolve);
         }
+        if (m.notionType === "relation") {
+          const ids = pointerIds(rprops[m.pid]).map(dashId);
+          if (ids.length) relations[m.name] = ids;
+        }
+        if (m.notionType === "person" || m.notionType === "created_by" || m.notionType === "last_edited_by") {
+          const ids = pointerIds(rprops[m.pid]);
+          if (ids.length) people[m.name] = ids.map((id) => ({ name: resolve(id) ?? id.replace(/-/g, "").slice(0, 8), id }));
+        }
       }
       // Card/page cover for this row (galleries). Signed S3 covers are routed
       // through Notion's image proxy so they can be re-hosted into Drime.
       const rawCover = rb.format?.page_cover;
       const cover = (typeof rawCover === "string" && rawCover) ? this.imageUrl(rawCover, rid) : undefined;
       const hasBody = Array.isArray(rb.content) && rb.content.length > 0;
-      return { title, cells, cover, sourceId: rid, ...(hasBody ? { hasBody: true } : {}) };
+      return {
+        title, cells, cover, sourceId: rid, ...(hasBody ? { hasBody: true } : {}),
+        ...(Object.keys(relations).length ? { relations } : {}),
+        ...(Object.keys(people).length ? { people } : {}),
+        ...(typeof rb.last_edited_time === "number" ? { editedAt: new Date(rb.last_edited_time).toISOString() } : {}),
+      };
     });
     return { title: name || fallbackName, properties: props, rows };
+  }
+
+  /** Notion collection_view records -> IR views (type, filters, sorts,
+   *  grouping, hidden / ordered columns). Property ids resolve through the
+   *  collection schema; anything unmappable is skipped. */
+  viewsToIR(viewRecs: any[], schema: Record<string, any>): IRView[] {
+    const nameOf = (pid: string): string | undefined => schema[pid]?.name ?? (pid === "title" ? schema.title?.name : undefined);
+    const out: IRView[] = [];
+    for (const v of viewRecs) {
+      if (!v?.type) continue;
+      const type = NOTION_VIEW_TYPE[v.type] ?? "grid";
+      const view: IRView = { name: v.name || v.type, type };
+      const fmt = v.format ?? {};
+      const q = v.query2 ?? v.query ?? {};
+      // filters: the view's saved filter tree (top level) + its filter bar
+      const filters: IRFilter[] = [];
+      const pushFilter = (property: string, f: any) => {
+        const name = nameOf(property); if (!name || !f?.operator) return;
+        const mapped = mapNotionFilter(f.operator, f.value, schema[property]?.type);
+        if (mapped) filters.push({ property: name, ...mapped });
+      };
+      for (const f of q.filter?.filters ?? []) if (f?.property) pushFilter(f.property, f.filter);
+      for (const pf of fmt.property_filters ?? []) { const f = pf?.filter; if (f?.property) pushFilter(f.property, f.filter); }
+      if (filters.length) { view.filters = filters; view.filterMatch = q.filter?.operator === "or" ? "or" : "and"; }
+      const sorts = (q.sort ?? []).flatMap((s: any) => { const n = nameOf(s.property); return n ? [{ property: n, direction: s.direction === "descending" ? "desc" as const : "asc" as const }] : []; });
+      if (sorts.length) view.sorts = sorts;
+      const groupPid = q.group_by ?? fmt.board_columns_by?.property ?? fmt.collection_group_by?.property ?? fmt.board_columns?.[0]?.property;
+      if (groupPid && nameOf(groupPid)) view.groupBy = nameOf(groupPid);
+      const list: any[] = fmt[`${v.type}_properties`] ?? fmt.table_properties ?? [];
+      if (Array.isArray(list) && list.length) {
+        const order = list.map((p) => nameOf(p.property)).filter((x): x is string => !!x);
+        if (order.length) view.order = order;
+        const hidden = list.filter((p) => p.visible === false).map((p) => nameOf(p.property)).filter((x): x is string => !!x);
+        if (hidden.length) view.hidden = hidden;
+      }
+      out.push(view);
+    }
+    return out;
   }
 
   /** Fetch any page on this origin by id and convert its recordMap to an IRPage.
@@ -266,6 +396,7 @@ export class NotionPublicSource implements SourceAdapter {
     };
     const qrByColl = new Map<string, { rowIds: string[]; rowBlocks: Record<string, any>; collection: any }>();
     const viewTypeByColl = new Map<string, "grid" | "gallery" | "board" | "list" | "calendar">();
+    const viewRecsByColl = new Map<string, any[]>();
     for (const rec of Object.values(blockMap) as any[]) {
       const b = rec?.value?.value ?? rec?.value;
       if (!b || (b.type !== "collection_view" && b.type !== "collection_view_page")) continue;
@@ -274,6 +405,8 @@ export class NotionPublicSource implements SourceAdapter {
         qrByColl.set(collId, await this.queryCollection(collId, viewId, spaceId));
         const vrec = viewMap[viewId]?.value?.value ?? viewMap[viewId]?.value;
         if (vrec?.type) viewTypeByColl.set(collId, NOTION_VIEW[vrec.type] ?? "grid");
+        const recs = (Array.isArray(b.view_ids) ? b.view_ids : []).map((vid: string) => viewMap[vid]?.value?.value ?? viewMap[vid]?.value).filter(Boolean);
+        if (recs.length) viewRecsByColl.set(collId, recs);
       }
     }
     // Resolve a related page id -> its title, using any rows we have loaded.
@@ -291,7 +424,12 @@ export class NotionPublicSource implements SourceAdapter {
       const qr = qrByColl.get(collId); if (!qr) return undefined;
       const db = this.collectionToIR(qr.collection, qr.rowIds, qr.rowBlocks, fallback ?? "Database", resolve);
       db.viewType = viewTypeByColl.get(collId) ?? "grid";
-      db.sourceId = collId;
+      db.sourceId = dashId(collId);
+      const recs = viewRecsByColl.get(collId);
+      if (recs?.length) {
+        const views = this.viewsToIR(recs, qr.collection?.schema ?? {});
+        if (views.length) db.views = views;
+      }
       return db;
     };
 
@@ -343,8 +481,41 @@ export class NotionPublicSource implements SourceAdapter {
           const cap = titleText(b);
           return [{ type: "bookmark", url, ...(cap.length ? { text: cap } : {}) }];
         }
-        case "embed": case "video": case "audio": case "pdf": case "file":
-        case "figma": case "tweet": case "gist": case "codepen": case "maps": case "drive": {
+        case "video": case "audio": case "pdf": case "file": {
+          // Uploaded attachments and direct file links -> a real file block
+          // (re-hosted by the target); hosted web players stay link cards.
+          const raw: string | undefined = b.format?.display_source ?? b.properties?.source?.[0]?.[0] ?? b.properties?.link?.[0]?.[0];
+          if (!raw) return [];
+          const cap = (b.properties?.caption ?? []).length ? parseRich(b.properties.caption, resolve, this.origin) : [];
+          const hosted = raw.startsWith("attachment:") || /amazonaws\.com|prod-files-secure|secure\.notion-static\.com|file\.notion\.so/i.test(raw);
+          if (hosted || isDirectFileUrl(raw)) {
+            const rawName = b.properties?.title?.[0]?.[0] ?? (raw.startsWith("attachment:") ? raw.split(":").slice(2).join(":") : fileNameOf(raw));
+            const kind: IRFileKind = b.type === "pdf" || /\.pdf$/i.test(String(rawName)) ? "pdf" : (b.type as IRFileKind);
+            return [{ type: "file", fileKind: kind, url: this.imageUrl(raw, bid), name: String(rawName || "file"), ...(cap.length ? { text: cap } : {}) }];
+          }
+          return [{ type: "bookmark", url: this.imageUrl(raw, bid), ...(cap.length ? { text: cap } : {}) }];
+        }
+        case "transclusion_container": {
+          // Synced block original: content kept at its first occurrence.
+          const sid = dashId(b.id ?? bid);
+          const first = this.synced.get(sid);
+          if (first) return [syncedPointer(first)];
+          this.synced.set(sid, { pageId: id, pageUrl: `${this.origin}/${id.replace(/-/g, "")}` });
+          return recurseKids();
+        }
+        case "transclusion_reference": {
+          const ptr = b.format?.transclusion_reference_pointer?.id;
+          const sid = ptr ? dashId(ptr) : undefined;
+          const first = sid ? this.synced.get(sid) : undefined;
+          if (first) return [syncedPointer(first)];
+          const orig = sid ? get(sid) : undefined;
+          if (sid && orig) {
+            this.synced.set(sid, { pageId: id, pageUrl: `${this.origin}/${id.replace(/-/g, "")}` });
+            return ((orig.content ?? []) as string[]).flatMap(convert);
+          }
+          return [syncedPointer({})];
+        }
+        case "embed": case "figma": case "tweet": case "gist": case "codepen": case "maps": case "drive": {
           // Web embeds and uploaded media -> a link card preserving the URL.
           const raw = b.format?.display_source ?? b.properties?.source?.[0]?.[0] ?? b.properties?.link?.[0]?.[0];
           if (!raw) return [];
@@ -406,6 +577,8 @@ export class NotionPublicSource implements SourceAdapter {
         ? this.imageUrl(pageIcon, id)
         : pageIcon;
     }
+    // No page-level editedAt: Notion's last_edited_time is minute-granular, so
+    // the sync planner's content-hash fallback is the safer change signal.
     return { title, blocks, database, icon, cover, sourceId: id, sourceUrl: `${this.origin}/${id.replace(/-/g, "")}` };
   }
 

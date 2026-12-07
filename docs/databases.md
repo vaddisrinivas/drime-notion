@@ -10,7 +10,7 @@ In Notion, every database row is itself a page. drime-notion keeps that: a migra
 | Property schema | Fields (see mapping below) |
 | Row values | Row values |
 | Row page body (blocks inside the row) | The row's note (`__row_note`), opened from the row |
-| View type (table, gallery, board, list, calendar) | Primary view of the matching type, when the source exposes it |
+| Views (table, gallery, board, list, calendar, timeline) | Every view, with filters, sorts, grouping, column order and hidden columns, when the source exposes them (the published-page scraper does; the official Notion API exposes no views, so only the primary view type is known there) |
 
 ## Property mapping
 
@@ -19,15 +19,16 @@ In Notion, every database row is itself a page. drime-notion keeps that: a migra
 | title | primary text | |
 | rich_text | text | formatting flattened to plain text |
 | number | number | |
-| select / status | select | options and colors kept |
+| select | select | options and colors kept |
+| status | select | Drime has no status type: options ordered group by group (To-do, In progress, Complete), colors kept |
 | multi_select | multi-select | |
 | date | date | start date; ranges keep the start |
 | checkbox | checkbox | |
 | url / email / phone_number | url / email / phone | |
-| people | text | stored as readable text |
-| files | files | each file is re-hosted in Drime (Notion's signed URLs expire) |
-| relation, rollup | stored as text | values preserved as readable text, not live links |
-| formula | text | the computed value at migration time |
+| people / created_by / last_edited_by | person | Drime person tags (names); when the source exposes emails they are matched to Drime members for the Drime display name |
+| files | files | expiring (Notion-hosted) files are re-hosted in Drime, any type up to 50 MB; stable external links are kept |
+| relation | relation | a real Drime relation when the related database is migrated in the same run (linked in an end-of-run pass, self-relations included); otherwise the related titles as text |
+| rollup, formula | number or text | the computed value at migration time (number when every value is numeric). Drime fields have no description, so there is no "computed" note |
 | created_time / last_edited_time | date | |
 
 ## Row bodies and the public scraper

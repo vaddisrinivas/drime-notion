@@ -13,7 +13,8 @@ export type FakeDb = { id: string; note_id: string; title: string; fields: any[]
 
 export const DRIME_BASE = "https://app.drime.cloud/api/v1";
 
-export function installFakeDrime(opts: { wafPattern?: RegExp; passthrough?: typeof fetch } = {}) {
+export function installFakeDrime(opts: { wafPattern?: RegExp; passthrough?: typeof fetch; members?: { id: number; name: string; email?: string }[] } = {}) {
+  const deletedFiles: string[] = [];
   let seq = 0;
   const id = (p: string) => `${p}-${(++seq).toString().padStart(4, "0")}-0000-4000-8000-000000000000`.slice(0, 36);
   const notes = new Map<string, FakeNote>();
@@ -48,7 +49,15 @@ export function installFakeDrime(opts: { wafPattern?: RegExp; passthrough?: type
     let m: RegExpExecArray | null;
     if (path === "/users/me" && method === "GET") return json({ user: { id: 1, email: "fake@example.test" } });
     // uploads
-    if (path === "/uploads" && method === "POST") { const fid = String(++seq); uploads.push(fid); return json({ fileEntry: { id: fid } }); }
+    if (path === "/uploads" && method === "POST") {
+      const fid = String(++seq); uploads.push(fid);
+      const file = init.body instanceof FormData ? init.body.get("file") : null;
+      const name = file && typeof file === "object" && "name" in file ? (file as File).name : "upload";
+      const size = file && typeof file === "object" && "size" in file ? (file as File).size : 0;
+      return json({ fileEntry: { id: fid, name, file_size: size, mime: (file as any)?.type ?? "" } });
+    }
+    if (path === "/file-entries/delete" && method === "POST") { for (const x of body.entryIds ?? []) deletedFiles.push(String(x)); return json({ status: "success" }); }
+    if ((m = /^\/v1\/notes\/([^/]+)\/task-members$/.exec(path)) && method === "GET") return json({ members: opts.members ?? [] });
     // notes
     if (path === "/v1/notes" && method === "POST") {
       const n: FakeNote = { id: id("n"), title: body.title, parent_id: body.parent_id, content_json: "[]" };
@@ -82,8 +91,15 @@ export function installFakeDrime(opts: { wafPattern?: RegExp; passthrough?: type
       const d = dbs.get(m[1]);
       if (!d) return json({ message: "db not found" }, 404);
       const rest = m[2] ?? "";
+      let mf: RegExpExecArray | null;
       if (!rest && method === "GET") return json({ database: { id: d.id, title: d.title, note_id: d.note_id }, fields: d.fields, views: d.views });
       if (rest === "/fields" && method === "POST") { const f = { id: id("f"), name: body.name, type: body.type, config: body.config }; d.fields.push(f); return json({ field: f }); }
+      if ((mf = /^\/fields\/([^/]+)$/.exec(rest)) && method === "PUT") {
+        const f = d.fields.find((x) => x.id === mf![1]);
+        if (!f) return json({ message: "field not found" }, 404);
+        for (const k of ["name", "type", "config"]) if (body[k] !== undefined) f[k] = body[k];
+        return json({ field: f });
+      }
       if (rest === "/views" && method === "POST") { const v = { id: id("v"), type: body.type, name: body.name }; d.views.push(v); return json({ view: v }); }
       let mv: RegExpExecArray | null;
       if ((mv = /^\/views\/([^/]+)$/.exec(rest)) && method === "PUT") { const v = d.views.find((x) => x.id === mv![1]); Object.assign(v ?? {}, body); return json({ view: v }); }
@@ -104,7 +120,7 @@ export function installFakeDrime(opts: { wafPattern?: RegExp; passthrough?: type
 
   globalThis.fetch = handler as typeof fetch;
   return {
-    notes, dbs, uploads, log, failNext,
+    notes, dbs, uploads, log, failNext, deletedFiles, handler,
     /** Body blocks currently stored for a note. */
     content(noteId: string): any[] { return JSON.parse(notes.get(noteId)?.content_json ?? "[]"); },
     childrenOf(noteId?: string): FakeNote[] { return [...notes.values()].filter((n) => n.parent_id === noteId && !n.deleted); },

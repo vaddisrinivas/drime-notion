@@ -95,6 +95,14 @@ export function irBlockToNotion(b: IRBlock): any {
     case "bookmark":
       if (!b.url || !/^https?:\/\//i.test(b.url)) return wrap("paragraph");
       return { object: "block", type: "bookmark", bookmark: { url: b.url, caption: richOf(b.text) } };
+    case "file": {
+      // Notion accepts attachments by external url only (uploads need its
+      // separate file-upload API). Non-http urls fall back to a named paragraph.
+      const label = b.name || (b.text ?? []).map((i) => i.text).join("") || "file";
+      if (!b.url || !/^https?:\/\//i.test(b.url)) return { object: "block", type: "paragraph", paragraph: { rich_text: richOf([{ text: label }]) } };
+      const t = b.fileKind === "pdf" ? "pdf" : b.fileKind === "video" ? "video" : b.fileKind === "audio" ? "audio" : "file";
+      return { object: "block", type: t, [t]: { type: "external", external: { url: b.url }, caption: richOf(b.text?.length ? b.text : (b.name ? [{ text: b.name }] : [])) } };
+    }
     // child_page / child_database: created as separate entities by the tree
     // writer, not as inline blocks. Leave a labelled paragraph as a fallback.
     default: return wrap("paragraph");
