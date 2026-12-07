@@ -29,6 +29,18 @@ drime-notion migrate --url https://your.notion.site/Wiki-abc123             # do
 
 Private workspace: `drime-notion migrate --from notion --page <id>` with `NOTION_TOKEN` (share the page with your integration). Single pages: `export` / `apply` / `move` via the portable `.drime.json` hub. Everything else is in `drime-notion --help` (the [CLI reference](docs/cli.md) is generated from it).
 
+### Keep in sync, import, export
+
+```sh
+drime-notion diff  --from notion --page <id> [--two-way]                     # read-only: what changed where
+drime-notion sync  --from notion --page <id> [--two-way] [--on-conflict skip|notion-wins|drime-wins|newest-wins]
+drime-notion sync  --from notion --page <id> --watch --interval 300          # keep a backup current
+drime-notion import-files --from markdown|obsidian|confluence|gdoc|enex --path <file|folder|zip> [--to drime|notion]
+drime-notion export-files --to markdown|obsidian|html|pdf --page <drime id> [--recursive]
+```
+
+Two-way sync is opt-in; without `--two-way`, Drime-side edits are reported and never overwritten. Conflicts are skipped and reported by default.
+
 ## Why you can trust a migration
 
 - **Dry run** on every write command (`--dry-run`), and `--json` for scripting.

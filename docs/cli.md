@@ -67,6 +67,18 @@ columns, tables, code, equations, bookmarks, icon/cover). Databases + the sub-pa
 use 'migrate'. Columns/tables/equations/bookmarks now survive BOTH directions.
 ```
 
+## More commands
+
+These commands are added by CLI plugins.
+
+| Command | Summary |
+| --- | --- |
+| `diff` | read-only: pages new / changed (either side) / conflicting / deleted since last sync |
+| `export-files` | export a Drime/Notion page (tree) as Markdown, Obsidian vault, HTML or PDF |
+| `import-files` | import Markdown/Obsidian, Confluence, Google Docs, Evernote files (→ Drime \| Notion) |
+| `notion-login` | Get a Notion token via OAuth (public integration) and save it to .env |
+| `sync` | incremental Notion -> Drime sync (--two-way, --watch, conflicts, deletes) |
+
 ## Environment
 
 | Variable | Purpose |
