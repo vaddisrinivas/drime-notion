@@ -8,7 +8,7 @@
       h1 { font-size: 18px; }
       h2 { font-size: 15px; margin-top: 28px; border-bottom: 1px solid #eee; padding-bottom: 4px; }
       label { display: block; margin: 16px 0 4px; font-weight: 600; }
-      input[type=password], input[type=number] { width: 100%; box-sizing: border-box; padding: 7px; font: inherit; }
+      input[type=password], input[type=number], input[type=text] { width: 100%; box-sizing: border-box; padding: 7px; font: inherit; }
       .muted { color: #666; font-size: 12px; font-weight: 400; margin-top: 2px; }
       .saved { color: #666; font-size: 12px; margin-top: 3px; font-family: ui-monospace, Menlo, monospace; }
       .check { display: flex; gap: 8px; align-items: center; margin-top: 16px; }
@@ -41,7 +41,7 @@
       <input id="drimeSessionMode" type="checkbox" />
       <label for="drimeSessionMode">Use my logged-in Drime session instead of a token <span class="exp">EXPERIMENTAL</span></label>
     </div>
-    <div class="muted">Reuses your app.drime.cloud login cookie + XSRF token (needs the "cookies" permission). Not verified against every Drime endpoint; if writes fail, turn it off and use an API token.</div>
+    <div class="muted">Off by default. Tries to reuse your app.drime.cloud login cookie + XSRF token instead of a token. <b>Not verified with a logged-in session</b> (see README); without a login Drime answers 401. If Test connection fails, turn it off and use an API token.</div>
 
     <h2>Notion</h2>
     <label>Notion integration token
@@ -49,6 +49,17 @@
     </label>
     <input id="notionToken" type="password" placeholder="ntn_… / secret_…" autocomplete="off" />
     <div class="saved" id="notionSaved"></div>
+
+    <details id="oauth">
+      <summary>…or connect with Notion OAuth (public integration) <span class="exp">ADVANCED</span></summary>
+      <div class="muted">Needs your own registered Notion public integration and a token-exchange endpoint that holds its client secret (template: <code>oauth-exchange/</code>). Redirect URI to register: <code id="redirectUri"></code></div>
+      <label>OAuth client id</label>
+      <input id="notionOAuthClientId" type="text" autocomplete="off" />
+      <label>Token-exchange URL</label>
+      <input id="notionOAuthExchangeUrl" type="text" placeholder="https://notion-exchange.example.workers.dev/exchange" autocomplete="off" />
+      <button id="oauthConnect">Connect with Notion</button>
+      <div id="oauthResult"></div>
+    </details>
 
     <div>
       <button id="save">Save</button>

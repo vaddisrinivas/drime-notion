@@ -1,0 +1,12 @@
+# Copy to wrangler.toml, then:
+#   npx wrangler secret put NOTION_OAUTH_CLIENT_SECRET
+#   npx wrangler deploy
+# and paste https://<name>.<account>.workers.dev/exchange into the extension Settings.
+name = "drime-notion-oauth-exchange"
+main = "worker.ts"
+compatibility_date = "2026-01-01"
+
+[vars]
+NOTION_OAUTH_CLIENT_ID = "your-public-integration-client-id"
+# Your installed extension origin(s). Chrome shows the id on chrome://extensions.
+ALLOWED_ORIGINS = "chrome-extension://<your-extension-id>"
