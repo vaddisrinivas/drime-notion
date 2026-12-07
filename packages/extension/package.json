@@ -1,11 +1,11 @@
 {
   "name": "@drime-notion/extension",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Chrome MV3 extension over @drime-notion/core: one-click Notion<->Drime transfer from inside either app. Background worker bypasses CORS (host_permissions) and Drime's Sanctum CSRF (chrome-extension origin).",
+  "description": "Chrome MV3 extension over @drime-notion/core: Notion<->Drime page moves and whole-tree Notion->Drime migration (sub-pages, databases, row bodies) from inside either app.",
   "type": "module",
   "scripts": {
-    "build": "esbuild src/background.ts src/popup.ts src/options.ts --bundle --format=esm --outdir=dist && cp manifest.json src/popup.html src/options.html dist/"
+    "build": "rm -rf dist && esbuild src/background.ts src/popup.ts src/options.ts src/job.ts --bundle --format=esm --target=chrome110 --outdir=dist && mkdir -p dist/icons && cp manifest.json src/popup.html src/options.html src/job.html dist/ && cp icons/*.png dist/icons/"
   },
   "dependencies": {
     "@drime-notion/core": "*"

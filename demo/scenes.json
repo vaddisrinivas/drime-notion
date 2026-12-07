@@ -1,43 +1,43 @@
 {
   "scenes": [
     {
-      "custom_html": "/Users/srinivasvaddi/Desktop/drime-me/demo/scenes/01-title.html",
+      "custom_html": "demo/scenes/01-title.html",
       "narration": "Your notes live in Notion. Or in Drime. Never both.",
       "voice": "andrew",
       "duration": 0
     },
     {
-      "custom_html": "/Users/srinivasvaddi/Desktop/drime-me/demo/scenes/02-problem.html",
+      "custom_html": "demo/scenes/02-problem.html",
       "narration": "Moving between them means copy, paste, and losing everything that mattered. Your databases. Your nested pages. The notes inside every row.",
       "voice": "andrew",
       "duration": 0
     },
     {
-      "custom_html": "/Users/srinivasvaddi/Desktop/drime-me/demo/scenes/03-command.html",
+      "custom_html": "demo/scenes/03-command.html",
       "narration": "Now it's one command. Your whole page tree moves. Headings, code, callouts, images. All of it, nothing dropped.",
       "voice": "andrew",
       "duration": 0
     },
     {
-      "custom_html": "/Users/srinivasvaddi/Desktop/drime-me/demo/scenes/04-engine.html",
+      "custom_html": "demo/scenes/04-engine.html",
       "narration": "Under the hood, one neutral format. Every app speaks it, so a new target is a single adapter, not a rewrite. And the same engine runs in Node, and right inside your browser.",
       "voice": "andrew",
       "duration": 0
     },
     {
-      "custom_html": "/Users/srinivasvaddi/Desktop/drime-me/demo/scenes/05-rowbodies.html",
+      "custom_html": "demo/scenes/05-rowbodies.html",
       "narration": "Databases come too. With every row's page body intact. Not just the columns. The content you actually wrote.",
       "voice": "andrew",
       "duration": 0
     },
     {
-      "custom_html": "/Users/srinivasvaddi/Desktop/drime-me/demo/scenes/06-endcard.html",
+      "custom_html": "demo/scenes/06-endcard.html",
       "narration": "A command line. A Chrome extension. One portable engine. drime-notion. Open source on GitHub. Try it.",
       "voice": "andrew",
       "duration": 0
     }
   ],
-  "output": "/Users/srinivasvaddi/Desktop/drime-me/demo/drime-notion-demo.mp4",
+  "output": "demo/drime-notion-demo.mp4",
   "width": 1920,
   "height": 1080,
   "fps": 24,

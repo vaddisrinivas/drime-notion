@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import {
-  pagePlainText, pageToBlockNote, buildDatabaseOnNote, inlineDatabaseBlock,
+  pagePlainText, pageToBlockNote, buildDatabaseOnNote, inlineDatabaseBlock, hydrateRowBodies,
   type IRBlock, type IRPage, type IRDatabase, type DrimeClient,
 } from "../../core/src/index.ts";
 
@@ -127,6 +127,7 @@ export type MigrateOptions = {
   delayMs?: number;       // politeness between API calls; default 250 (+ jitter)
   log?: (line: string) => void;
   manifestPath?: string;  // persist progress here; a re-run skips done pages
+  dryRun?: boolean;       // read the whole tree and report; write nothing
 };
 
 type ManifestEntry = { drimeId: string; title: string; done: boolean };
@@ -140,11 +141,12 @@ export type MigrateResult = {
   pages: number;          // notes created
   databases: number;      // databases created
   rows: number;           // database rows created
+  rowBodies: number;      // database rows that carry a page body
   blocksIsolated: number; // blocks the host filter rejected (dropped, page kept)
   failures: MigrateFailure[]; // pages whose body could not be written at all
 };
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 function collect(blocks: IRBlock[], type: string): IRBlock[] {
   const out: IRBlock[] = [];
@@ -167,21 +169,36 @@ export async function migrateTree(
   const maxDepth = opts.maxDepth ?? 8;
   const delayMs = opts.delayMs ?? 250;
   const log = opts.log ?? (() => {});
-  const pause = () => sleep(delayMs + Math.random() * 150);
+  const pause = (): Promise<void> => sleep(delayMs + Math.random() * 150);
   const seen = new Map<string, string>(); // sourceId -> drime noteId (this run)
   const imageCache = new Map<string, string>(); // re-hosted image urls, de-duped
   const failures: MigrateFailure[] = [];
-  let pages = 0, databases = 0, rows = 0, blocksIsolated = 0;
+  let pages = 0, databases = 0, rows = 0, rowBodies = 0, blocksIsolated = 0;
+  const dry = !!opts.dryRun;
+
+  // Row pages are fetched from the same source; their bodies become row-notes.
+  const hydrate = async (db: IRDatabase, depth: number) => {
+    const n = await hydrateRowBodies(db, (id) => source.getPageById(id), { pause });
+    const withBody = db.rows.filter((r) => r.body?.length).length;
+    rowBodies += withBody;
+    if (n) log(`${"  ".repeat(depth)}  ↳ ${n} row bodies fetched`);
+  };
+  const buildDb = async (noteId: string, db: IRDatabase, depth: number) => {
+    await hydrate(db, depth);
+    databases++; rows += db.rows.length;
+    if (dry) return { dbId: `dry-db-${databases}`, viewId: "dry-view" };
+    return buildDatabaseOnNote(drime, noteId, db);
+  };
 
   // Resume/dedup manifest: survives across runs so a re-run skips pages already
   // finished and reuses the note of a page that was created but not completed
   // (no orphan duplicates). Written after every create and every completion.
   const manifestPath = opts.manifestPath;
   const manifest: Manifest = (() => {
-    if (!manifestPath) return {};
+    if (!manifestPath || dry) return {};
     try { return JSON.parse(readFileSync(manifestPath, "utf8")); } catch { return {}; }
   })();
-  const persist = () => { if (manifestPath) { try { writeFileSync(manifestPath, JSON.stringify(manifest, null, 2)); } catch {} } };
+  const persist = () => { if (manifestPath && !dry) { try { writeFileSync(manifestPath, JSON.stringify(manifest, null, 2)); } catch {} } };
   const resumedDone = Object.values(manifest).filter((m) => m.done).length;
   if (manifestPath && resumedDone) log(`↻ resuming: ${resumedDone} page(s) already done (from ${manifestPath})`);
 
@@ -203,6 +220,7 @@ export async function migrateTree(
     // Reuse a note from a prior incomplete attempt, else create a fresh one.
     let drimeId: string;
     if (prior?.drimeId) { drimeId = prior.drimeId; log(`${"  ".repeat(depth)}↻ reusing note for "${title}"`); }
+    else if (dry) { drimeId = `dry-${sourceId}`; pages++; }
     else { const note = await drime.createNote(title, parentDrimeId); drimeId = note.id; pages++; }
     seen.set(sourceId, drimeId);
     manifest[sourceId] = { drimeId, title, done: false };
@@ -222,9 +240,8 @@ export async function migrateTree(
       if (!cdb.database) continue;
       await pause();
       try {
-        const { dbId, viewId } = await buildDatabaseOnNote(drime, drimeId, cdb.database);
+        const { dbId, viewId } = await buildDb(drimeId, cdb.database, depth);
         cdb.targetDbId = dbId; cdb.targetViewId = viewId;
-        databases++; rows += cdb.database.rows.length;
       } catch (e: any) { log(`${"  ".repeat(depth)}  ⚠ inline db failed: ${e?.message ?? e}`); }
     }
 
@@ -248,16 +265,16 @@ export async function migrateTree(
     // Build the body. If this page IS a database, host it on this note and
     // embed it after any body blocks.
     const content = pageToBlockNote(page);
-    await rehostBodyImages(drime, content, imageCache);
+    if (!dry) await rehostBodyImages(drime, content, imageCache);
     if (page.database) {
       await pause();
       try {
-        const { dbId, viewId } = await buildDatabaseOnNote(drime, drimeId, page.database);
+        const { dbId, viewId } = await buildDb(drimeId, page.database, depth);
         content.push(inlineDatabaseBlock(dbId, viewId) as any);
-        databases++; rows += page.database.rows.length;
       } catch (e: any) { log(`${"  ".repeat(depth)}  ⚠ db failed: ${e?.message ?? e}`); }
     }
 
+    if (dry) return drimeId;
     await pause();
     const meta = { icon: page.icon, cover: page.cover };
     const srcUrl = page.sourceUrl ?? "";
@@ -291,5 +308,5 @@ export async function migrateTree(
 
   const rootId = await go(rootSourceId, undefined, 0);
   if (!rootId) throw new Error(`could not migrate root page ${rootSourceId}`);
-  return { rootId, rootUrl: drime.pageUrl(rootId), pages, databases, rows, blocksIsolated, failures };
+  return { rootId, rootUrl: dry ? "(dry run)" : drime.pageUrl(rootId), pages, databases, rows, rowBodies, blocksIsolated, failures };
 }

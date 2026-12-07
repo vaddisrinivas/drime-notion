@@ -1,0 +1,42 @@
+[
+  { "type": "heading", "level": 1, "text": [{ "text": "Title" }] },
+  { "type": "heading", "level": 2, "text": [{ "text": "Section" }] },
+  { "type": "heading", "level": 3, "text": [{ "text": "Sub", "color": "blue" }] },
+  { "type": "paragraph", "text": [
+    { "text": "plain " },
+    { "text": "bold", "bold": true },
+    { "text": "italic", "italic": true },
+    { "text": "under", "underline": true },
+    { "text": "strike", "strikethrough": true },
+    { "text": "code", "code": true },
+    { "text": "red", "color": "red" },
+    { "text": "link", "href": "https://drime.cloud", "bold": true }
+  ] },
+  { "type": "bulleted_list_item", "text": [{ "text": "bullet" }], "children": [
+    { "type": "bulleted_list_item", "text": [{ "text": "nested bullet" }] }
+  ] },
+  { "type": "numbered_list_item", "text": [{ "text": "one" }], "children": [
+    { "type": "paragraph", "text": [{ "text": "nested para" }] }
+  ] },
+  { "type": "to_do", "checked": true, "text": [{ "text": "done" }] },
+  { "type": "to_do", "checked": false, "text": [{ "text": "todo" }] },
+  { "type": "toggle", "text": [{ "text": "toggle" }], "children": [
+    { "type": "quote", "text": [{ "text": "hidden quote" }] }
+  ] },
+  { "type": "quote", "text": [{ "text": "quote" }] },
+  { "type": "code", "language": "python", "text": [{ "text": "print(1)" }] },
+  { "type": "divider" },
+  { "type": "image", "url": "https://example.com/a.png", "caption": "cap" },
+  { "type": "callout", "emoji": "💡", "text": [{ "text": "note" }] },
+  { "type": "table", "tableRows": [
+    [[{ "text": "h1", "bold": true }], [{ "text": "h2" }]],
+    [[{ "text": "a" }], [{ "text": "b", "href": "https://x.test" }]]
+  ] },
+  { "type": "equation", "latex": "a^2+b^2=c^2" },
+  { "type": "column_list", "children": [
+    { "type": "column", "width": 0.5, "children": [{ "type": "paragraph", "text": [{ "text": "L" }] }] },
+    { "type": "column", "width": 0.5, "children": [{ "type": "paragraph", "text": [{ "text": "R" }] }] }
+  ] },
+  { "type": "bookmark", "url": "https://drime.cloud", "text": [{ "text": "Drime", "italic": true }] },
+  { "type": "child_page", "sourceId": "src-1", "targetId": "note-42", "text": [{ "text": "Child title" }] }
+]

@@ -4,36 +4,59 @@
     <meta charset="utf-8" />
     <title>Drime ⇄ Notion — Settings</title>
     <style>
-      body { font: 14px system-ui, sans-serif; max-width: 480px; margin: 32px auto; padding: 0 16px; }
+      body { font: 14px system-ui, sans-serif; max-width: 520px; margin: 32px auto; padding: 0 16px; }
       h1 { font-size: 18px; }
+      h2 { font-size: 15px; margin-top: 28px; border-bottom: 1px solid #eee; padding-bottom: 4px; }
       label { display: block; margin: 16px 0 4px; font-weight: 600; }
-      input { width: 100%; box-sizing: border-box; padding: 7px; font: inherit; }
+      input[type=password], input[type=number] { width: 100%; box-sizing: border-box; padding: 7px; font: inherit; }
       .muted { color: #666; font-size: 12px; font-weight: 400; margin-top: 2px; }
-      button { margin-top: 20px; padding: 8px 16px; font-weight: 600; cursor: pointer; }
-      #status { margin-left: 12px; color: #1a7f37; }
+      .saved { color: #666; font-size: 12px; margin-top: 3px; font-family: ui-monospace, Menlo, monospace; }
+      .check { display: flex; gap: 8px; align-items: center; margin-top: 16px; }
+      .check label { margin: 0; }
+      .exp { background: #fff4e5; color: #8a5300; font-size: 11px; padding: 1px 6px; border-radius: 3px; font-weight: 600; }
+      button { margin-top: 20px; margin-right: 8px; padding: 8px 16px; font-weight: 600; cursor: pointer; }
+      #status { margin-left: 4px; color: #1a7f37; }
+      #results div { margin-top: 6px; }
+      .ok { color: #1a7f37; } .bad { color: #c0392b; }
       a { color: #0b66c3; }
     </style>
   </head>
   <body>
     <h1>Drime ⇄ Notion — Settings</h1>
-    <p class="muted">Tokens are stored in this browser only (<code>chrome.storage.local</code>) and sent directly to Notion / Drime from the extension's background worker. They are never bundled into the extension or sent anywhere else.</p>
+    <p class="muted">Tokens are stored in this browser only (<code>chrome.storage.local</code>) and sent directly to Notion / Drime from the extension's background worker. They are never bundled into the extension or sent anywhere else. Leave a token field blank to keep the saved value.</p>
 
+    <h2>Drime</h2>
     <label>Drime API token
       <div class="muted">app.drime.cloud → Settings → Developers</div>
     </label>
-    <input id="drimeToken" type="password" placeholder="drime token" autocomplete="off" />
+    <input id="drimeToken" type="password" placeholder="paste to set / replace" autocomplete="off" />
+    <div class="saved" id="drimeSaved"></div>
 
     <label>Drime workspace id
       <div class="muted">0 = personal (default)</div>
     </label>
     <input id="drimeWorkspaceId" type="number" value="0" />
 
+    <div class="check">
+      <input id="drimeSessionMode" type="checkbox" />
+      <label for="drimeSessionMode">Use my logged-in Drime session instead of a token <span class="exp">EXPERIMENTAL</span></label>
+    </div>
+    <div class="muted">Reuses your app.drime.cloud login cookie + XSRF token (needs the "cookies" permission). Not verified against every Drime endpoint; if writes fail, turn it off and use an API token.</div>
+
+    <h2>Notion</h2>
     <label>Notion integration token
-      <div class="muted">notion.so/my-integrations → create internal integration → share the page/db with it</div>
+      <div class="muted">notion.so/my-integrations → create internal integration → share the page/db with it. Optional for published <code>*.notion.site</code> pages.</div>
     </label>
     <input id="notionToken" type="password" placeholder="ntn_… / secret_…" autocomplete="off" />
+    <div class="saved" id="notionSaved"></div>
 
-    <div><button id="save">Save</button><span id="status"></span></div>
+    <div>
+      <button id="save">Save</button>
+      <button id="test">Test connection</button>
+      <button id="clear" title="Remove both saved tokens">Clear tokens</button>
+      <span id="status"></span>
+    </div>
+    <div id="results"></div>
     <script type="module" src="options.js"></script>
   </body>
 </html>

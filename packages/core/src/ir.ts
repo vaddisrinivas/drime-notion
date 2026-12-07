@@ -118,6 +118,8 @@ export type IRRow = {
   cells: Record<string, IRCell>; // keyed by property name (excluding the title prop)
   cover?: string;                // page/card cover image url (galleries)
   body?: IRBlock[];              // the row's own page body (Notion rows are pages)
+  sourceId?: string;             // the row's page id in the source system
+  hasBody?: boolean;             // source says the row page has content (body not yet fetched)
 };
 
 export type IRDatabaseViewType = "grid" | "gallery" | "board" | "list" | "calendar";
@@ -131,6 +133,46 @@ export type IRDatabase = {
   sourceId?: string;
   sourceUrl?: string;
 };
+
+/** Fill in `body` for rows the source flagged as having content but did not
+ *  fetch (e.g. the public scraper, which lists rows without their bodies).
+ *  `fetchPage` loads one row page by its source id. Failures leave that row
+ *  bodyless; returns how many bodies were attached. */
+export async function hydrateRowBodies(
+  db: IRDatabase,
+  fetchPage: (sourceId: string) => Promise<IRPage>,
+  opts: { pause?: () => Promise<void>; onRow?: (row: IRRow, ok: boolean) => void; isCancelled?: () => boolean } = {},
+): Promise<number> {
+  let n = 0;
+  for (const row of db.rows) {
+    if (opts.isCancelled?.()) throw new Error("cancelled");
+    if (row.body?.length || !row.hasBody || !row.sourceId) continue;
+    try {
+      if (opts.pause) await opts.pause();
+      const p = await fetchPage(row.sourceId);
+      if (p.blocks.length) { row.body = p.blocks; n++; }
+      opts.onRow?.(row, true);
+    } catch {
+      opts.onRow?.(row, false);
+    }
+  }
+  return n;
+}
+
+/** Notion page/database id from a URL (notion.so, *.notion.site, ?p=) or a
+ *  bare 32-hex / dashed id, returned dashed. Throws if none is found. */
+export function notionIdFrom(s: string): string {
+  const q = /[?&]p=([0-9a-f]{32})/i.exec(s);
+  const m = q ?? /([0-9a-f]{32})(?:[?#/]|$)/i.exec(s) ?? /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i.exec(s);
+  if (!m) throw new Error(`not a Notion page id or URL: ${s}`);
+  const h = m[1].replace(/-/g, "");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/** Normalize a title for matching rows across systems. */
+export function normTitle(s: string): string {
+  return (s || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "");
+}
 
 export function plainText(inline: IRInline[] | undefined): string {
   if (!inline) return "";

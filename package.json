@@ -14,11 +14,25 @@
     "serve": "node packages/cli/src/server.ts",
     "demo": "node packages/cli/src/cli.ts import --from notion-json --file samples/notion-page.json --to drime",
     "demo:db": "node packages/cli/src/cli.ts import --from notion-json --file samples/notion-database.json --to drime",
-    "test:facade": "node test/facade.test.ts"
+    "test:facade": "node test/facade.test.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"test/unit/*.test.ts\"",
+    "build": "npm run build -w @drime-notion/extension"
   },
   "engines": {
     "node": ">=22"
   },
-  "keywords": ["drime", "notion", "blocknote", "migration", "interop", "pages"],
-  "license": "MIT"
+  "keywords": [
+    "drime",
+    "notion",
+    "blocknote",
+    "migration",
+    "interop",
+    "pages"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "^5.9.3"
+  }
 }

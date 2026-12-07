@@ -229,7 +229,8 @@ export class NotionPublicSource implements SourceAdapter {
       // through Notion's image proxy so they can be re-hosted into Drime.
       const rawCover = rb.format?.page_cover;
       const cover = (typeof rawCover === "string" && rawCover) ? this.imageUrl(rawCover, rid) : undefined;
-      return { title, cells, cover };
+      const hasBody = Array.isArray(rb.content) && rb.content.length > 0;
+      return { title, cells, cover, sourceId: rid, ...(hasBody ? { hasBody: true } : {}) };
     });
     return { title: name || fallbackName, properties: props, rows };
   }
@@ -282,21 +283,16 @@ export class NotionPublicSource implements SourceAdapter {
       for (const qr of qrByColl.values()) { const rb = qr.rowBlocks[d] ?? qr.rowBlocks[rid]; if (rb) { const t = plainOf(rb.properties?.title); if (t) return t; } }
       return null;
     };
-    // Build an IRDatabase for a collection, and the child_page blocks for only
-    // those rows that have their own body content (so no empty pages).
+    // Build an IRDatabase for a collection. Rows that have their own page body
+    // are flagged (hasBody + sourceId); the migrator fetches those bodies and
+    // writes them as each row's page (row-note), not as separate pages.
     const dbFor = (collId?: string, fallback?: string): IRDatabase | undefined => {
       if (!collId) return undefined;
       const qr = qrByColl.get(collId); if (!qr) return undefined;
       const db = this.collectionToIR(qr.collection, qr.rowIds, qr.rowBlocks, fallback ?? "Database", resolve);
       db.viewType = viewTypeByColl.get(collId) ?? "grid";
+      db.sourceId = collId;
       return db;
-    };
-    const bodyRowChildBlocks = (collId?: string): IRBlock[] => {
-      if (!collId) return [];
-      const qr = qrByColl.get(collId); if (!qr) return [];
-      return qr.rowIds
-        .filter((rid) => ((qr.rowBlocks[rid] ?? {}).content ?? []).length > 0)
-        .map((rid) => ({ type: "child_page", sourceId: rid, text: [{ text: "Untitled page" } as IRInline] }));
     };
 
     const convert = (bid: string): IRBlock[] => {
@@ -376,11 +372,8 @@ export class NotionPublicSource implements SourceAdapter {
           const name = cid ? collName(cid) : "Database";
           const db = dbFor(cid, name);
           if (!db) return [{ type: "callout", emoji: "📊", text: [{ text: `Database: ${name}` }] }];
-          // Inline database (real target DB) + nested pages for rows with a body.
-          return [
-            { type: "child_database", database: db } as IRBlock,
-            ...bodyRowChildBlocks(cid),
-          ];
+          // Inline database -> a real target DB (row bodies hydrated by the migrator).
+          return [{ type: "child_database", database: db } as IRBlock];
         }
         default:
           return titleText(b).length ? [{ type: "paragraph", text: titleText(b) }] : [];
@@ -397,11 +390,10 @@ export class NotionPublicSource implements SourceAdapter {
     if (!title) title = "Imported from Notion";
     const blocks = ((root?.content ?? []) as string[]).flatMap(convert);
     // If this page IS a database (collection_view_page), it becomes a target
-    // note hosting a real database; only rows with a body also nest as pages.
+    // note hosting a real database; row bodies are hydrated by the migrator.
     let database: IRDatabase | undefined;
     if ((root?.type === "collection_view_page" || root?.type === "collection_view") && rootCid) {
       database = dbFor(rootCid, title);
-      blocks.push(...bodyRowChildBlocks(rootCid));
     }
     const rawCover = root?.format?.page_cover;
     const cover = (typeof rawCover === "string" && rawCover) ? this.imageUrl(rawCover, id) : undefined;
