@@ -1,0 +1,44 @@
+name: Bug report
+description: Something failed or behaved unexpectedly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Never paste tokens** (Drime, Notion) or private page content. Redact URLs you do not want public.
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where did it happen?
+      options: [CLI, Chrome/Firefox extension, MCP server, GitHub Action, Facade server, Docs, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps / command
+      description: The exact command (without secrets). Add `--dry-run --json` output if it helps.
+      render: shell
+  - type: textarea
+    id: doctor
+    attributes:
+      label: "`drime-notion doctor` output"
+      description: Safe to paste; it never prints secrets.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `drime-notion version` (or extension version)
+  - type: input
+    id: node
+    attributes:
+      label: OS / Node
+      placeholder: macOS 15 / Node 22.12

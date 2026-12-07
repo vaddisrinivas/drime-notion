@@ -1,0 +1,21 @@
+{
+  "name": "@drime-notion/mcp",
+  "version": "0.1.0",
+  "description": "Model Context Protocol (stdio) server for drime-notion: migrate, backfill, doctor, export and list Notion <-> Drime pages from Claude Desktop / Claude Code.",
+  "type": "module",
+  "bin": { "drime-notion-mcp": "dist/server.js" },
+  "files": ["dist", "README.md"],
+  "scripts": {
+    "start": "node src/server.ts",
+    "build": "node ../../scripts/build-packages.mjs mcp",
+    "prepack": "node ../../scripts/build-packages.mjs mcp"
+  },
+  "dependencies": { "drime-notion": "*" },
+  "keywords": ["mcp", "model-context-protocol", "notion", "drime", "claude"],
+  "repository": { "type": "git", "url": "git+https://github.com/vaddisrinivas/drime-notion.git" },
+  "homepage": "https://github.com/vaddisrinivas/drime-notion#readme",
+  "bugs": { "url": "https://github.com/vaddisrinivas/drime-notion/issues" },
+  "engines": { "node": ">=22" },
+  "license": "MIT",
+  "publishConfig": { "access": "public" }
+}

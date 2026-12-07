@@ -39,7 +39,8 @@ export function parseSource(input: string): ParsedSource | null {
       return m ? { kind: "drime", id: m[1].toLowerCase(), url: s } : null;
     }
     const published = host.endsWith(".notion.site");
-    if (published || host === "notion.so" || host.endsWith(".notion.so")) {
+    // notion.so is the classic host; the API now also returns app.notion.com/p/<slug>-<id> URLs.
+    if (published || host === "notion.so" || host.endsWith(".notion.so") || host === "notion.com" || host.endsWith(".notion.com")) {
       // ?p=<id> is Notion's "peek" view of a sub-page; it wins over the path.
       const peek = url.searchParams.get("p");
       const id = (peek && extractNotionId(peek)) || extractNotionId(url.pathname);

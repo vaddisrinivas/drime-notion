@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="drime-notion">
+<title>Golden &lt;page&gt;</title>
+<style>
+:root { color-scheme: light; --fg:#1f2328; --muted:#59636e; --border:#d1d9e0; --bg-soft:#f6f8fa; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; color: var(--fg); }
+main { max-width: 760px; margin: 0 auto; padding: 48px 24px; }
+h1.page-title { font-size: 2.2em; margin: 0 0 .6em; }
+.page-icon { display: block; font-size: 2.6em; line-height: 1; }
+img.page-icon { width: 64px; height: 64px; object-fit: cover; }
+.page-cover { width: 100%; max-height: 260px; object-fit: cover; display: block; }
+h1, h2, h3 { line-height: 1.25; margin: 1.4em 0 .5em; }
+p { margin: .5em 0; white-space: pre-wrap; }
+ul, ol { padding-left: 1.6em; margin: .3em 0; }
+li { white-space: pre-wrap; }
+ul.todo { list-style: none; padding-left: .2em; }
+ul.todo input { margin-right: .5em; }
+blockquote { margin: .8em 0; padding: 0 1em; border-left: 3px solid var(--border); color: var(--muted); }
+pre { background: var(--bg-soft); padding: 12px 14px; border-radius: 6px; overflow-x: auto; font-size: 14px; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; }
+:not(pre) > code { background: var(--bg-soft); padding: .1em .35em; border-radius: 4px; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 1.6em 0; }
+figure { margin: 1em 0; }
+figure img { max-width: 100%; height: auto; border-radius: 4px; }
+figcaption { color: var(--muted); font-size: .9em; margin-top: .3em; }
+.callout { display: flex; gap: .7em; background: var(--bg-soft); border-radius: 6px; padding: 12px 14px; margin: .8em 0; }
+.callout-icon { font-size: 1.2em; line-height: 1.4; }
+.callout-body > :first-child { margin-top: 0; } .callout-body > :last-child { margin-bottom: 0; }
+details { margin: .5em 0; } summary { cursor: pointer; }
+table { border-collapse: collapse; margin: 1em 0; width: 100%; }
+td, th { border: 1px solid var(--border); padding: 6px 10px; vertical-align: top; text-align: left; white-space: pre-wrap; }
+.equation { font-family: "Latin Modern Math", "Cambria Math", serif; text-align: center; margin: 1em 0; white-space: pre-wrap; }
+.bookmark { display: block; border: 1px solid var(--border); border-radius: 6px; padding: 10px 14px; margin: .8em 0; color: inherit; text-decoration: none; }
+.bookmark small { display: block; color: var(--muted); }
+.columns { display: flex; gap: 24px; } .column { flex: 1 1 0; min-width: 0; }
+.child-page { display: block; margin: .3em 0; }
+.u { text-decoration: underline; } .hl { background: #fff3a3; }
+@media print { main { padding: 0; } a { color: inherit; } pre, table, figure, .callout { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<span class="page-icon">🧪</span><h1 class="page-title">Golden &lt;page&gt;</h1>
+<h1>Title</h1>
+<h2>Section</h2>
+<h3><span style="color:#337ea9">Sub</span></h3>
+<p>plain <strong>bold</strong><em>italic</em><u>under</u><s>strike</s><code>code</code><span style="color:#d44c47">red</span><a href="https://drime.cloud"><strong>link</strong></a></p>
+<ul><li>bullet<ul><li>nested bullet</li></ul></li></ul>
+<ol><li>one<p>nested para</p></li></ol>
+<ul class="todo"><li><input type="checkbox" disabled checked>done</li><li><input type="checkbox" disabled>todo</li></ul>
+<details><summary>toggle</summary><blockquote><p>hidden quote</p></blockquote></details>
+<blockquote><p>quote</p></blockquote>
+<pre><code class="language-python">print(1)</code></pre>
+<hr>
+<figure><img src="https://example.com/a.png" alt="cap"><figcaption>cap</figcaption></figure>
+<div class="callout"><span class="callout-icon">💡</span><div class="callout-body"><p>note</p></div></div>
+<table><tr><th><strong>h1</strong></th><th>h2</th></tr><tr><td>a</td><td><a href="https://x.test">b</a></td></tr></table>
+<div class="equation">a^2+b^2=c^2</div>
+<div class="columns"><div class="column"><p>L</p></div><div class="column"><p>R</p></div></div>
+<a class="bookmark" href="https://drime.cloud">Drime<small>https://drime.cloud</small></a>
+<p class="child-page">📄 Child title</p>
+</main>
+</body>
+</html>

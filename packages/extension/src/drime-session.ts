@@ -1,67 +1,66 @@
 /// <reference types="chrome" />
 /**
- * EXPERIMENTAL — Drime "session mode".
+ * EXPERIMENTAL, OFF BY DEFAULT — Drime "session mode".
  *
- * Instead of a Bearer API token, reuse the user's logged-in app.drime.cloud
- * cookie session (Laravel Sanctum SPA auth):
+ * Instead of a Bearer API token, try to reuse the user's logged-in
+ * app.drime.cloud cookie session (Laravel Sanctum SPA auth):
  *   1. GET https://app.drime.cloud/sanctum/csrf-cookie  (credentials: include)
  *   2. read the XSRF-TOKEN cookie via chrome.cookies
  *   3. send it URL-decoded as X-XSRF-TOKEN, with credentials: include,
- *      and WITHOUT an Authorization header.
+ *      X-Requested-With: XMLHttpRequest and NO Authorization header.
  *
- * DrimeClient (core) only speaks Bearer, so this is done by wrapping
- * globalThis.fetch — ONLY in the service worker, ONLY for app.drime.cloud
- * requests, and ONLY while session mode is enabled. Everything else passes
- * through untouched. Isolated here so it can be removed without side effects.
+ * This is a `fetch` passed into core's DrimeClient ({ auth: "session" }), not a
+ * global monkeypatch: nothing else in the worker is affected.
+ *
+ * Verification status (see README "Session mode"): the request shape was
+ * observed against the real Drime origin from a real Chromium extension service
+ * worker WITHOUT a login (test/extension/session-mode.e2e.ts). A logged-in run
+ * has NOT been verified, so this must stay opt-in and labelled experimental.
  */
+import { DrimeClient } from "@drime-notion/core";
 
-const DRIME_ORIGIN = "https://app.drime.cloud";
-/** Placeholder token: DrimeClient requires a non-empty token; the wrapper strips it. */
-export const SESSION_TOKEN_PLACEHOLDER = "session-mode";
+export const DRIME_ORIGIN = "https://app.drime.cloud";
 
-let enabled = false;
-let installed = false;
 let xsrf: string | undefined;
-const realFetch: typeof fetch = globalThis.fetch.bind(globalThis);
 
-async function refreshXsrf(): Promise<string | undefined> {
-  await realFetch(`${DRIME_ORIGIN}/sanctum/csrf-cookie`, { credentials: "include" });
+/** Fetch Sanctum's CSRF cookie and return the decoded XSRF token (if the browser stored one). */
+export async function refreshXsrf(f: typeof fetch = fetch): Promise<string | undefined> {
+  await f(`${DRIME_ORIGIN}/sanctum/csrf-cookie`, { credentials: "include", headers: { "X-Requested-With": "XMLHttpRequest" } });
   const c = await chrome.cookies.get({ url: DRIME_ORIGIN, name: "XSRF-TOKEN" });
   xsrf = c?.value ? decodeURIComponent(c.value) : undefined;
   return xsrf;
 }
 
-function isDrime(input: RequestInfo | URL): boolean {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-  return url.startsWith(DRIME_ORIGIN + "/");
+function urlOf(input: RequestInfo | URL): string {
+  return typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
 }
 
-async function sessionFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  if (!enabled || !isDrime(input)) return realFetch(input, init);
-  const send = async () => {
-    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-    headers.delete("Authorization");
-    headers.set("X-Requested-With", "XMLHttpRequest");
-    const token = xsrf ?? (await refreshXsrf());
-    if (token) headers.set("X-XSRF-TOKEN", token);
-    return realFetch(input, { ...init, headers, credentials: "include" });
-  };
+/** Build the session-mode request init (pure: exported for unit tests). */
+export function sessionInit(init: RequestInit | undefined, token: string | undefined): RequestInit {
+  const headers = new Headers(init?.headers);
+  headers.delete("Authorization");
+  headers.set("X-Requested-With", "XMLHttpRequest");
+  if (token) headers.set("X-XSRF-TOKEN", token);
+  return { ...init, headers, credentials: "include" };
+}
+
+/** fetch for DrimeClient in session mode. Non-Drime URLs pass straight through. */
+export async function sessionFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  if (!urlOf(input).startsWith(DRIME_ORIGIN + "/")) return fetch(input, init);
+  const send = async () => fetch(input, sessionInit(init, xsrf ?? (await refreshXsrf())));
   let res = await send();
   // 419 = CSRF token mismatch/expired: refresh once and retry.
   if (res.status === 419) { xsrf = undefined; res = await send(); }
   return res;
 }
 
-/** Turn session mode on/off for subsequent requests. Installs the wrapper lazily. */
-export function setDrimeSessionMode(on: boolean): void {
-  enabled = on;
-  if (!on) xsrf = undefined;
-  if (on && !installed) { globalThis.fetch = sessionFetch as typeof fetch; installed = true; }
+export function sessionDrimeClient(workspaceId: number): DrimeClient {
+  return new DrimeClient({ auth: "session", fetch: sessionFetch, token: "", workspaceId });
 }
 
-export function isDrimeSessionMode(): boolean { return enabled; }
-
-/** True if the browser currently has an app.drime.cloud session cookie we can use. */
+/** True if the browser holds an app.drime.cloud XSRF cookie after asking Sanctum for one.
+ *  NOTE: Sanctum hands out an XSRF cookie to anyone, logged in or not, so this
+ *  only proves cookies flow, not that a session exists. */
 export async function hasDrimeSession(): Promise<boolean> {
   try { return !!(await refreshXsrf()); } catch { return false; }
 }

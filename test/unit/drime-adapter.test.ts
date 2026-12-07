@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DrimeClient, writeRowBody, buildDatabaseOnNote, slug, type IRBlock, type IRDatabase } from "../../packages/core/src/index.ts";
+import { DrimeClient, writeRowBody, buildDatabaseOnNote, slug, personTagId, type IRBlock, type IRDatabase } from "../../packages/core/src/index.ts";
 import { mockFetch } from "./helpers.ts";
 
 const BASE = "https://drime.test/api";
@@ -110,13 +110,18 @@ test("buildDatabaseOnNote: fields, coerced cells and __row_note for rows with bo
   };
   const res = await buildDatabaseOnNote(new DrimeClient({ token: "tok", base: BASE }), "note1", db);
   assert.deepEqual(unexpected, []);
-  assert.deepEqual(res, { dbId: "db1", viewId: "v_grid" });
+  assert.equal(res.dbId, "db1");
+  assert.equal(res.viewId, "v_grid");
+  // One created row id per source row, in order (feeds the shared ID map).
+  assert.equal(res.rowIds.length, db.rows.length);
+  assert.ok(res.rowIds.every((id) => typeof id === "string" && id.length > 0));
+  assert.equal(res.fieldIds.Status, "f_Status");
 
   const create = m.calls[0];
   assert.deepEqual(create.body, { note_id: "note1", title: "Tasks", workspaceId: 0 });
 
   const fieldCalls = m.calls.filter((c) => c.url.endsWith("/fields")).map((c) => c.body);
-  assert.deepEqual(fieldCalls.map((f) => [f.name, f.type]), [["Status", "select"], ["Tags", "multi_select"], ["Est", "number"], ["Owner", "text"]]);
+  assert.deepEqual(fieldCalls.map((f) => [f.name, f.type]), [["Status", "select"], ["Tags", "multi_select"], ["Est", "number"], ["Owner", "person"]]);
   assert.deepEqual(fieldCalls[0].config, { options: [{ id: "in-progress", name: "In progress", color: "blue" }] });
 
   assert.equal(rows.length, 2);
@@ -125,7 +130,7 @@ test("buildDatabaseOnNote: fields, coerced cells and __row_note for rows with bo
   assert.equal(v1.f_Status, "in-progress");
   assert.deepEqual(v1.f_Tags, ["back-end"]);
   assert.equal(v1.f_Est, 3);
-  assert.equal(v1.f_Owner, "Ada");
+  assert.deepEqual(v1.f_Owner, [{ id: personTagId("Ada"), name: "Ada" }]); // Drime person tags
   const doc = JSON.parse(v1.__row_note);
   assert.deepEqual(doc.map((b: any) => b.type), ["paragraph", "image"]);
   assert.equal(doc[0].content[0].text, "row page text");

@@ -2,7 +2,7 @@
 
 ## Dev setup
 
-Requires Node >= 22 (it runs `.ts` files directly via type stripping; no build step for core/CLI).
+Requires Node >= 22 (it runs `.ts` files directly via type stripping; no build step for core/CLI during development; published packages ship bundled JavaScript).
 
 ```sh
 npm install
@@ -15,17 +15,31 @@ cp .env.example .env   # only needed for live CLI runs; never commit it
 | --- | --- |
 | `npm test` | Offline unit tests (`node --test "test/unit/*.test.ts"`). No network, no tokens. |
 | `npm run typecheck` | `tsc -p tsconfig.json` over all packages and tests (no emit). |
-| `npm run build` | Bundles the Chrome extension into `packages/extension/dist/`. |
-| `npm run cli -- --help` | Run the CLI. |
-| `npm run test:facade` | LIVE facade test against Drime; needs `DRIME_API_TOKEN`. Not run in CI. |
+| `npm run test:live` | LIVE tests (`test/live/*.live.test.ts`) against real Drime/Notion. Needs `.env`; skips without tokens; every created resource is tagged with the `RUN` prefix and cleaned up. Runs nightly in CI (`live.yml`). |
+| `npm run build` | `build:packages` (core/cli/mcp JS bundles) + the Chrome extension. |
+| `npm run pack:check` | Builds, then verifies what `npm pack` would publish (JS only, bin shebangs). Never publishes. |
+| `npm run build:sea` | Single-file binary for this machine via Node SEA (`scripts/build-sea.sh`; set `NODE_BIN` to a SEA-capable node). |
+| `npm run docs:dev` / `docs:build` | VitePress site in `docs/`. `docs:cli` regenerates `docs/cli.md` from `--help`. |
+| `npm run lint:workflows` | Parses every workflow/action YAML and runs `actionlint` if installed. |
+| `npm run cli -- --help` | Run the CLI from source. |
 
-CI (`.github/workflows/ci.yml`) runs typecheck, unit tests and the extension build on Node 22 and 24.
+CI (`.github/workflows/ci.yml`) runs typecheck, unit tests, build, pack check and workflow lint on Node 22 and 24, plus a docs build.
+
+### Bundling note for CLI commands
+
+`packages/cli/src/cli.ts` discovers plugin commands (`packages/cli/src/commands/*.ts`) with `readdirSync` at runtime, which cannot work in a bundle. `scripts/build-packages.mjs` rewrites that loader at build time to statically import every `commands/*.ts` (files starting with `_` and `*.test.ts` are skipped) and fixes the `version` lookup. Just drop a file exporting `command` or `commands` into `commands/`; no registration is needed.
+
+## Commits and releases
+
+Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat(core): ...`, `fix(cli): ...`, `docs: ...`). release-please reads them to open a release PR that bumps the version and updates the changelog; merging it tags the release, which builds the binaries and (with an `NPM_TOKEN` secret) publishes to npm.
 
 ## Layout
 
 - `packages/core` — portable engine: IR (`src/ir.ts`), mappers (`src/mapping/*`), adapters (`src/adapters/*`). No `node:*` imports, so it runs in Node, the browser and the extension service worker. Keep it that way.
 - `packages/cli` — Node CLI shell.
 - `packages/extension` — Chrome MV3 shell (esbuild).
+- `packages/mcp` — MCP stdio server (wraps the CLI).
+- `docs/` — VitePress site; `homebrew/`, `action.yml`, `scripts/` — distribution and tooling.
 
 ## Adding an adapter
 

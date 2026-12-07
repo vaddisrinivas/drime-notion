@@ -16,9 +16,19 @@ export type IRInlineStyle = {
   color?: string; // e.g. "red", "blue_background"
 };
 
+/** An inline mention. `text` on the span holds the readable form (page title,
+ *  person name, formatted date); `href` (when set) links to the referenced page.
+ *  Page/database mentions carry the SOURCE id so a migrator can re-point the
+ *  link at the migrated target page through the ID map. */
+export type IRMention =
+  | { type: "page" | "database"; id: string }
+  | { type: "user"; id?: string; name?: string; email?: string }
+  | { type: "date"; start: string; end?: string };
+
 export type IRInline = IRInlineStyle & {
   text: string;
   href?: string; // when set, this span is a link
+  mention?: IRMention;
 };
 
 export type IRBlockType =
@@ -39,7 +49,10 @@ export type IRBlockType =
   | "column_list"       // a row of side-by-side columns
   | "column"            // one column within a column_list
   | "child_page"        // a nested page (migrates recursively)
-  | "child_database";   // an inline database (migrates as a real target database)
+  | "child_database"    // an inline database (migrates as a real target database)
+  | "file";             // an attached file / pdf / video / audio (url + name; caption in `text`)
+
+export type IRFileKind = "file" | "pdf" | "video" | "audio";
 
 export type IRBlock = {
   type: IRBlockType;
@@ -63,6 +76,10 @@ export type IRBlock = {
   database?: IRDatabase;
   targetDbId?: string;
   targetViewId?: string;
+  // file: what kind of attachment it is and its display name. The url is
+  // re-hosted on the target (Notion-hosted file urls expire).
+  fileKind?: IRFileKind;
+  name?: string;
 };
 
 export type IRPage = {
@@ -72,6 +89,7 @@ export type IRPage = {
   blocks: IRBlock[];
   sourceId?: string;    // original id in the source system
   sourceUrl?: string;
+  editedAt?: string;    // source last-edited time (ISO), for incremental sync
   // Set when the page IS a database page (Notion collection_view_page): the page
   // becomes a target note hosting this database. `blocks` then holds any extra
   // body (description, child_page rows that have their own content).
@@ -95,13 +113,24 @@ export type IRPropertyType =
   | "relation"
   | "rollup";
 
-export type IROption = { name: string; color?: string };
+/** `group` is set for Notion status options (e.g. "To-do" / "In progress" /
+ *  "Complete"); options are ordered group by group. */
+export type IROption = { name: string; color?: string; group?: string };
 
 export type IRProperty = {
   name: string;
   type: IRPropertyType;
   isTitle?: boolean;
   options?: IROption[]; // select / multi_select
+  /** The source system's own type when it differs from `type` (e.g. "status",
+   *  "formula", "rollup", "created_time"). Informational. */
+  sourceType?: string;
+  /** Set for formula / rollup columns: cells hold the computed value as a
+   *  snapshot (text or number), not a live formula. */
+  computed?: "formula" | "rollup";
+  /** relation: the source id of the database the relation points at. */
+  relationDbSourceId?: string;
+  description?: string;
 };
 
 // Row cell values are keyed by property *name* (neutral). A value is:
@@ -120,9 +149,37 @@ export type IRRow = {
   body?: IRBlock[];              // the row's own page body (Notion rows are pages)
   sourceId?: string;             // the row's page id in the source system
   hasBody?: boolean;             // source says the row page has content (body not yet fetched)
+  /** relation cells as SOURCE row ids, keyed by property name (the matching
+   *  `cells` entry keeps the readable titles). Resolved to target rows once
+   *  every database of a migration exists. */
+  relations?: Record<string, string[]>;
+  /** person cells with whatever identity the source exposes, keyed by
+   *  property name (`cells` keeps the names joined as text). */
+  people?: Record<string, { name: string; email?: string; id?: string }[]>;
+  editedAt?: string;
 };
 
 export type IRDatabaseViewType = "grid" | "gallery" | "board" | "list" | "calendar";
+
+/** View filter operators use a neutral vocabulary (also Drime's). */
+export type IRFilterOperator =
+  | "equals" | "not_equals" | "contains" | "not_contains" | "starts_with" | "ends_with"
+  | "is_empty" | "is_not_empty" | "greater_than" | "less_than" | "greater_or_equal" | "less_or_equal"
+  | "is_any_of" | "is_none_of" | "includes" | "not_includes"
+  | "before" | "after" | "on_or_before" | "on_or_after" | "is_checked" | "is_unchecked";
+
+export type IRFilter = { property: string; operator: IRFilterOperator; value?: string | number | boolean | string[] };
+
+export type IRView = {
+  name: string;
+  type: IRDatabaseViewType;
+  filters?: IRFilter[];
+  filterMatch?: "and" | "or";
+  sorts?: { property: string; direction: "asc" | "desc" }[];
+  groupBy?: string;     // property name (board columns / grouping)
+  hidden?: string[];    // property names hidden in this view
+  order?: string[];     // property names in display order
+};
 
 export type IRDatabase = {
   title: string;
@@ -130,6 +187,9 @@ export type IRDatabase = {
   properties: IRProperty[];
   rows: IRRow[];
   viewType?: IRDatabaseViewType; // how the primary view should render (default grid)
+  /** Every view of the source database, primary first. The Notion official
+   *  API does not expose views, so only the public scrape (and Drime) fill it. */
+  views?: IRView[];
   sourceId?: string;
   sourceUrl?: string;
 };
@@ -172,6 +232,20 @@ export function notionIdFrom(s: string): string {
 /** Normalize a title for matching rows across systems. */
 export function normTitle(s: string): string {
   return (s || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "");
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2024-01-02" -> "Jan 2, 2024"; "2024-01-02T09:30:00Z" -> "Jan 2, 2024 09:30".
+ *  Reads the wall-clock parts literally (no timezone shifting); a range joins
+ *  with " → ". Anything unparseable is returned unchanged. */
+export function readableDate(start: string, end?: string): string {
+  const one = (s: string): string => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(s ?? "");
+    if (!m) return s ?? "";
+    const d = `${MONTHS[Number(m[2]) - 1] ?? m[2]} ${Number(m[3])}, ${m[1]}`;
+    return m[4] ? `${d} ${m[4]}:${m[5]}` : d;
+  };
+  return end ? `${one(start)} → ${one(end)}` : one(start);
 }
 
 export function plainText(inline: IRInline[] | undefined): string {

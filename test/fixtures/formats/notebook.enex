@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE en-export SYSTEM "http://xml.evernote.com/pub/evernote-export4.dtd">
+<en-export export-date="20240305T091500Z" application="Evernote" version="10.70.3">
+  <note>
+    <title>Groceries &amp; errands</title>
+    <created>20240301T080000Z</created>
+    <updated>20240302T091011Z</updated>
+    <tag>home</tag>
+    <tag>errands</tag>
+    <note-attributes>
+      <author>Jane</author>
+      <source-url>https://example.com/list</source-url>
+    </note-attributes>
+    <content>
+      <![CDATA[<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE en-note SYSTEM "http://xml.evernote.com/pub/enml2.dtd">
+<en-note><div><b>Buy</b> these:</div><div><en-todo checked="true"/>Milk</div><div><en-todo checked="false"/>Eggs</div><div><br/></div><div>Store logo:</div><div><en-media hash="2cd8bde463f5d82aae0f0cec061d6b8f" type="image/png" width="1" height="1"/></div><ul><li><div>bullet one</div></li><li><div>bullet <i>two</i></div></li></ul><div>Receipt: <en-media hash="17b8f931068345055c3e719aab14f158" type="text/plain"/></div></en-note>]]>
+    </content>
+    <resource>
+      <data encoding="base64">
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmM
+IQAAAABJRU5ErkJggg==
+      </data>
+      <mime>image/png</mime>
+      <width>1</width>
+      <height>1</height>
+      <resource-attributes>
+        <file-name>logo.png</file-name>
+      </resource-attributes>
+    </resource>
+    <resource>
+      <data encoding="base64">aGVsbG8gYXR0YWNobWVudAo=</data>
+      <mime>text/plain</mime>
+      <resource-attributes>
+        <file-name>receipt.txt</file-name>
+      </resource-attributes>
+    </resource>
+  </note>
+  <note>
+    <title>Dev notes</title>
+    <created>20240303T120000Z</created>
+    <updated>20240303T120500Z</updated>
+    <content>
+      <![CDATA[<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE en-note SYSTEM "http://xml.evernote.com/pub/enml2.dtd">
+<en-note><h1>Setup</h1><ul style="--en-todo:true;"><li style="--en-checked:true;"><div>Clone repo</div></li><li style="--en-checked:false;"><div>Run tests</div></li></ul><div style="--en-codeblock:true;"><div>npm ci</div><div>npm test</div></div><div>See <a href="https://evernote.com">Evernote</a>.</div><hr/><table><tr><td>k</td><td>v</td></tr></table></en-note>]]>
+    </content>
+  </note>
+</en-export>

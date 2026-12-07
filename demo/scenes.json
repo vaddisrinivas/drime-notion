@@ -14,13 +14,13 @@
     },
     {
       "custom_html": "demo/scenes/03-command.html",
-      "narration": "Now it's one command. Your whole page tree moves. Headings, code, callouts, images. All of it, nothing dropped.",
+      "narration": "Now it's one command. Your whole page tree moves. Headings, code, callouts, images. Nothing dropped.",
       "voice": "andrew",
       "duration": 0
     },
     {
-      "custom_html": "demo/scenes/04-engine.html",
-      "narration": "Under the hood, one neutral format. Every app speaks it, so a new target is a single adapter, not a rewrite. And the same engine runs in Node, and right inside your browser.",
+      "custom_html": "demo/scenes/07-safe.html",
+      "narration": "It's safe by default. Dry run shows the plan before anything is written. Cancel halfway, run it again, and it resumes with zero duplicates. Every page is verified after writing. And rollback undoes all of it.",
       "voice": "andrew",
       "duration": 0
     },
@@ -31,8 +31,50 @@
       "duration": 0
     },
     {
+      "custom_html": "demo/scenes/09-fidelity.html",
+      "narration": "And the structure comes too. Relations, board and gallery views with their filters, formulas and rollups, people and mentions, file attachments, even comments.",
+      "voice": "andrew",
+      "duration": 0
+    },
+    {
+      "custom_html": "demo/scenes/08-sync.html",
+      "narration": "Then keep both sides current. Diff shows what changed and where. Sync pushes and pulls only those pages, flags real conflicts instead of overwriting, and watch mode keeps a backup running on its own.",
+      "voice": "andrew",
+      "duration": 0
+    },
+    {
+      "custom_html": "demo/scenes/10-formats.html",
+      "narration": "It's not only Notion. Import Markdown and Obsidian vaults, Confluence spaces, Google Docs and Evernote notebooks. Export back out to Markdown, Obsidian, HTML, or PDF.",
+      "voice": "andrew",
+      "duration": 0
+    },
+    {
+      "custom_html": "demo/scenes/11-extension.html",
+      "narration": "Rather not use a terminal? The browser extension does the same migration from any Notion or Drime link, with cancel and resume. It runs in Chrome and Edge, with a Firefox build on the way.",
+      "voice": "andrew",
+      "duration": 0
+    },
+    {
+      "custom_html": "demo/scenes/04-engine.html",
+      "narration": "Under the hood, one neutral format. Every app speaks it, so a new target is a single adapter, not a rewrite. And the same engine runs in Node, and right inside your browser.",
+      "voice": "andrew",
+      "duration": 0
+    },
+    {
+      "custom_html": "demo/scenes/12-everywhere.html",
+      "narration": "Install it from npm, as a single binary, or with Homebrew. Plug it into Claude through the MCP server, or back up Notion every night with the GitHub Action.",
+      "voice": "andrew",
+      "duration": 0
+    },
+    {
+      "custom_html": "demo/scenes/13-tested.html",
+      "narration": "And every feature is tested for real. Hundreds of offline tests, plus live runs against the actual Notion and Drime APIs, and a real browser, that clean up after themselves.",
+      "voice": "andrew",
+      "duration": 0
+    },
+    {
       "custom_html": "demo/scenes/06-endcard.html",
-      "narration": "A command line. A Chrome extension. One portable engine. drime-notion. Open source on GitHub. Try it.",
+      "narration": "A command line. A browser extension. Sync, an MCP server, and a GitHub Action. One portable engine. drime-notion. Open source on GitHub. Try it.",
       "voice": "andrew",
       "duration": 0
     }

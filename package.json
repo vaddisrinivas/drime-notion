@@ -1,5 +1,5 @@
 {
-  "name": "drime-notion",
+  "name": "drime-notion-monorepo",
   "private": true,
   "version": "0.1.0",
   "description": "Notion <-> Drime Pages interoperability. One portable engine, two shells (CLI + Chrome extension).",
@@ -7,17 +7,26 @@
   "workspaces": [
     "packages/core",
     "packages/cli",
-    "packages/extension"
+    "packages/extension",
+    "packages/mcp"
   ],
   "scripts": {
     "cli": "node packages/cli/src/cli.ts",
     "serve": "node packages/cli/src/server.ts",
     "demo": "node packages/cli/src/cli.ts import --from notion-json --file samples/notion-page.json --to drime",
     "demo:db": "node packages/cli/src/cli.ts import --from notion-json --file samples/notion-database.json --to drime",
-    "test:facade": "node test/facade.test.ts",
+    "test:facade": "node --test test/live/facade.live.test.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test \"test/unit/*.test.ts\"",
-    "build": "npm run build -w @drime-notion/extension"
+    "test": "node --conditions=source --test \"test/unit/*.test.ts\" \"test/extension/*.test.ts\"",
+    "build": "npm run build:packages && npm run build -w @drime-notion/extension",
+    "test:live": "node --conditions=source --env-file-if-exists=.env --test --test-concurrency=1 \"test/live/*.live.test.ts\"",
+    "build:packages": "node scripts/build-packages.mjs",
+    "pack:check": "node scripts/pack-check.mjs",
+    "docs:dev": "npm run docs:cli && vitepress dev docs",
+    "docs:build": "npm run docs:cli && vitepress build docs",
+    "docs:cli": "node scripts/gen-cli-docs.mjs",
+    "lint:workflows": "node scripts/lint-workflows.mjs",
+    "build:sea": "bash scripts/build-sea.sh"
   },
   "engines": {
     "node": ">=22"
@@ -33,6 +42,14 @@
   "license": "MIT",
   "devDependencies": {
     "@types/node": "^22.20.7",
-    "typescript": "^5.9.3"
+    "esbuild": "^0.21.0",
+    "postject": "^1.0.0-alpha.6",
+    "typescript": "^5.9.3",
+    "vitepress": "^1.6.4",
+    "yaml": "^2.6.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vaddisrinivas/drime-notion.git"
   }
 }

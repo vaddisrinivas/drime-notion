@@ -1,0 +1,49 @@
+name: Live tests (nightly)
+
+# Runs test/live against REAL Drime + Notion. Needs repository secrets (see
+# .github/workflows/README.md). Without them the job still succeeds, with a notice.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-tests
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DRIME_API_TOKEN: ${{ secrets.DRIME_API_TOKEN }}
+      DRIME_WORKSPACE_ID: ${{ secrets.DRIME_WORKSPACE_ID }}
+      NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+      NOTION_TEST_PARENT: ${{ secrets.NOTION_TEST_PARENT }}
+    steps:
+      - name: Check secrets
+        id: gate
+        run: |
+          if [ -z "$DRIME_API_TOKEN" ]; then
+            echo "::notice title=Live tests skipped::DRIME_API_TOKEN is not set. Add the repository secrets listed in .github/workflows/README.md to enable nightly live tests."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            if [ -z "$NOTION_TOKEN" ] || [ -z "$NOTION_TEST_PARENT" ]; then
+              echo "::notice title=Notion live tests will skip::NOTION_TOKEN / NOTION_TEST_PARENT not set; only Drime-side live tests run."
+            fi
+          fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - if: steps.gate.outputs.run == 'true'
+        run: npm ci
+      - if: steps.gate.outputs.run == 'true'
+        run: npm run test:live

@@ -1,0 +1,34 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:1920px;height:1080px;overflow:hidden;background:#0d0e12;
+ background-image:radial-gradient(ellipse at 50% 40%,rgba(124,106,245,.14) 0%,transparent 55%),radial-gradient(ellipse at 85% 85%,rgba(79,139,255,.08) 0%,transparent 50%);
+ font-family:'Inter',sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px}
+.kick{font:700 18px 'JetBrains Mono',monospace;letter-spacing:3px;color:#7c6af5;text-transform:uppercase;opacity:0;animation:fu .5s ease .1s forwards}
+.head{font-size:52px;font-weight:800;color:#e8ecf5;text-align:center;opacity:0;animation:fu .6s cubic-bezier(.16,1,.3,1) .25s forwards}
+.head span{color:#7c6af5}
+.term{width:1360px;border-radius:14px;background:#0f1116;box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.07);overflow:hidden;opacity:0;animation:ti .8s cubic-bezier(.16,1,.3,1) .45s forwards}
+.bar{background:#1b1e26;padding:14px 18px;display:flex;gap:9px;align-items:center}
+.bar i{width:13px;height:13px;border-radius:50%;display:inline-block}.r{background:#ff5f57}.y{background:#ffbd2e}.g{background:#28c940}
+.bar .path{margin-left:14px;font:600 13px 'JetBrains Mono',monospace;color:#555}
+.body{padding:28px 34px;font:500 21px 'JetBrains Mono',monospace;line-height:1.9}
+.ln{opacity:0;white-space:pre}.p{color:#7c6af5}.c{color:#e8ecf5}.f{color:#fbbf24}.u{color:#4f8bff}.ok{color:#4ade80}.w{color:#fbbf24}.d{color:#7a8099}.hl{color:#c5d5ff;font-weight:600}.x{color:#f87171}
+.grid{display:grid;gap:22px;width:1500px}
+.card{background:#15171e;border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:26px 28px;box-shadow:0 14px 44px rgba(0,0,0,.4);opacity:0}
+.card .t{font-size:26px;font-weight:800;color:#e8ecf5;display:flex;gap:12px;align-items:center}
+.card .t b{color:#7c6af5;font-size:28px}
+.card .s{margin-top:10px;font-size:19px;color:#9aa3b8;line-height:1.45}
+.card code{font:600 17px 'JetBrains Mono',monospace;color:#c5d5ff;background:rgba(124,106,245,.12);padding:2px 8px;border-radius:6px}
+.shots{display:flex;gap:40px}
+.shot{width:800px;border-radius:14px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.08);opacity:0}
+.shot img{width:100%;display:block}
+.cap{font:600 18px 'Inter';color:#9aa3b8;text-align:center;margin-top:12px}
+.stats{display:flex;gap:30px}
+.stat{background:#15171e;border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:30px 40px;text-align:center;min-width:300px;opacity:0}
+.stat .n{font:900 72px 'JetBrains Mono',monospace;background:linear-gradient(130deg,#c5d5ff,#7c6af5);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.stat .l{font-size:20px;color:#9aa3b8;margin-top:6px;font-weight:600}
+@keyframes ti{from{opacity:0;transform:translateY(20px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes st{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+@keyframes fu{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes ci{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+</style></head><body><div class="kick">stay in sync</div><div class="head">Edit anywhere. <span>Sync what changed.</span></div><div class="term"><div class="bar"><i class="r"></i><i class="y"></i><i class="g"></i><span class="path">~/drime-notion</span></div><div class="body"><div class="ln" style="animation:st .3s ease 1.00s forwards"><span class="p">$</span> <span class="c">drime-notion diff <span class="f">--from</span> notion <span class="f">--page</span> <span class='u'>Team-Wiki</span> <span class="f">--two-way</span></span></div><div class="ln" style="animation:st .3s ease 1.45s forwards">  <span class="hl">~ Roadmap</span>      <span class="d">changed in Notion   (+3 blocks)</span></div><div class="ln" style="animation:st .3s ease 1.90s forwards">  <span class="hl">~ Onboarding</span>   <span class="d">changed in Drime    (+1 block)</span></div><div class="ln" style="animation:st .3s ease 2.35s forwards">  <span class="x">! Pricing</span>      <span class="d">edited on both sides &rarr; conflict</span></div><div class="ln" style="animation:st .3s ease 2.80s forwards"><span class="p">$</span> <span class="c">drime-notion sync <span class="f">--from</span> notion <span class="f">--page</span> <span class='u'>Team-Wiki</span> <span class="f">--two-way</span> <span class="f">--on-conflict</span> skip</span></div><div class="ln" style="animation:st .3s ease 3.25s forwards">  <span class="ok">&#10003;</span> <span class="d">pushed Roadmap &middot; pulled Onboarding &middot;</span> <span class="w">Pricing skipped, reported</span></div><div class="ln" style="animation:st .3s ease 3.70s forwards"><span class="p">$</span> <span class="c">drime-notion sync <span class="f">--from</span> notion <span class="f">--page</span> <span class='u'>Team-Wiki</span> <span class="f">--watch</span> <span class="f">--interval</span> 300</span></div><div class="ln" style="animation:st .3s ease 4.15s forwards">  <span class="d">12:00 3 unchanged &middot; 12:05 1 updated &middot; 12:10 3 unchanged</span></div></div></div></body></html>

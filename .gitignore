@@ -6,3 +6,6 @@ dist/
 packages/*/dist/
 graphify-out/
 .drime-notion/
+build/
+docs/.vitepress/cache
+docs/.vitepress/dist

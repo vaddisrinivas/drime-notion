@@ -1,0 +1,44 @@
+name: Lossy block
+description: A block or property did not survive the conversion (missing, flattened or wrong)
+labels: [fidelity]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Help us close fidelity gaps. The block JSON is the most useful thing you can give us.
+        **Redact private text, names, emails and URLs before pasting.** Replace them with `xxx`; keep the structure and the `type` fields.
+  - type: dropdown
+    id: direction
+    attributes:
+      label: Direction
+      options: [Notion -> Drime, Drime -> Notion, Markdown -> Drime, Other format -> Drime, Drime -> other format]
+    validations:
+      required: true
+  - type: input
+    id: blocktype
+    attributes:
+      label: Block / property type
+      placeholder: "e.g. synced_block, toggle heading, formula, relation"
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Source block JSON (redacted)
+      description: From Notion's API (`GET /v1/blocks/{id}`), the `.drime.json` (`drime-notion export`), or the source file.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What you got instead (redacted)
+      description: Result block JSON, or a description / screenshot of the rendered page.
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: input
+    id: version
+    attributes:
+      label: drime-notion version

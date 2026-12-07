@@ -40,6 +40,14 @@ function inline(text: IRInline[] | undefined): BNInline[] {
   });
 }
 
+/** Last path segment of a url, decoded; "file" when there is none. */
+export function fileNameOf(url: string | undefined): string {
+  try {
+    const p = new URL(url ?? "").pathname.split("/").filter(Boolean).pop();
+    return p ? decodeURIComponent(p) : "file";
+  } catch { return "file"; }
+}
+
 const BASE_PROPS = {
   backgroundColor: "default",
   textColor: "default",
@@ -119,20 +127,43 @@ export function blockToBlockNote(b: IRBlock): BNBlock {
   // the preview from the URL when previewState is pending).
   if (b.type === "bookmark") {
     const title = b.text && b.text.length ? b.text.map((i) => i.text).join("") : (b.url ?? "");
+    // The bookmark card only has a plain `title`. Formatted caption runs (bold,
+    // links, colors) ride along as a JSON-encoded inline array in `caption`, so
+    // a round trip through Drime keeps them. (Drime's editor drops unknown
+    // props if a user edits that card; readers then fall back to `title`.)
+    const rich = (b.text ?? []).some((i) => i.bold || i.italic || i.underline || i.strikethrough || i.code || (i.color && i.color !== "default") || i.href);
     return {
       id: uuid(),
       type: "bookmark",
-      props: { url: b.url ?? "", title, description: "", image: "", favicon: "", siteName: "", previewState: "pending" },
+      props: {
+        url: b.url ?? "", title, description: "", image: "", favicon: "", siteName: "", previewState: "pending",
+        ...(rich ? { caption: JSON.stringify(inline(b.text)) } : {}),
+      },
       content: undefined,
       children: [],
     };
   }
-  // A migrated sub-page becomes a native Drime nested-page block.
+  // Attachments: Drime's editor has BlockNote's file / video / audio blocks.
+  if (b.type === "file") {
+    const type = b.fileKind === "video" ? "video" : b.fileKind === "audio" ? "audio" : "file";
+    const caption = (b.text ?? []).map((i) => i.text).join("");
+    return {
+      id: uuid(),
+      type,
+      props: { backgroundColor: "default", name: b.name ?? fileNameOf(b.url), url: b.url ?? "", caption, ...(type === "file" ? {} : { showPreview: true }) },
+      content: undefined,
+      children: [],
+    };
+  }
+  // A migrated sub-page becomes a native Drime nested-page block. Drime's
+  // subPage only needs noteId (it shows the live note title); the title is also
+  // stored so a reader can recover it without fetching the note.
   if (b.type === "child_page" && b.targetId) {
+    const title = (b.text ?? []).map((i) => i.text).join("");
     return {
       id: uuid(),
       type: "subPage",
-      props: { noteId: b.targetId },
+      props: { noteId: b.targetId, ...(title ? { title } : {}) },
       content: undefined,
       children: [],
     };

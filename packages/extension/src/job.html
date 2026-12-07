@@ -22,8 +22,9 @@
     <div>
       <button id="start">Start</button>
       <button id="cancel" disabled>Cancel</button>
-      <span class="muted" style="font-size:12px;color:#888">Keep this tab open until it finishes.</span>
+      <span id="freshWrap" style="font-size:12px"><input id="fresh" type="checkbox" /><label for="fresh">Start fresh (ignore saved progress)</label></span>
     </div>
+    <div class="muted" style="font-size:12px;color:#888;margin-top:6px">Keep this tab open until it finishes. <span id="resume"></span></div>
     <div id="result"></div>
     <div id="log"></div>
     <script type="module" src="job.js"></script>

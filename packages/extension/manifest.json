@@ -1,9 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Drime ⇄ Notion",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Move pages — or whole Notion trees with databases — between Notion and Drime Pages, over the shared drime-notion engine.",
-  "permissions": ["storage", "activeTab", "cookies"],
+  "permissions": [
+    "storage",
+    "activeTab",
+    "cookies",
+    "identity"
+  ],
   "host_permissions": [
     "https://api.notion.com/*",
     "https://www.notion.so/*",
@@ -17,9 +22,17 @@
   "action": {
     "default_popup": "popup.html",
     "default_title": "Drime ⇄ Notion",
-    "default_icon": { "16": "icons/icon-16.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" }
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
   },
-  "icons": { "16": "icons/icon-16.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "options_ui": {
     "page": "options.html",
     "open_in_tab": true
