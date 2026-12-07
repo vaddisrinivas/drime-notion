@@ -5,10 +5,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+// Run from an empty temp dir so the CLI's .env loader cannot pick up real tokens.
+const SERVER = resolve("packages/mcp/src/server.ts");
+const EMPTY_CWD = mkdtempSync(join(tmpdir(), "dn-mcp-"));
 
 function client(env: Record<string, string | undefined> = {}) {
-  const child = spawn(process.execPath, ["packages/mcp/src/server.ts"], {
-    env: { PATH: process.env.PATH, ...env }, stdio: ["pipe", "pipe", "inherit"],
+  const child = spawn(process.execPath, [SERVER], {
+    cwd: EMPTY_CWD, env: { PATH: process.env.PATH, ...env }, stdio: ["pipe", "pipe", "inherit"],
   });
   const waiters = new Map<number, (m: any) => void>();
   createInterface({ input: child.stdout }).on("line", (l) => { const m = JSON.parse(l); waiters.get(m.id)?.(m); });
