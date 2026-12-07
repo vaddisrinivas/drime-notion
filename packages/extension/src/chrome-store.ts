@@ -33,12 +33,8 @@ export function chromeStore(key: string, kv: KV = chrome.storage.local as unknow
 }
 
 /**
- * Stop persisting once the user cancelled. Works around a core gap: a cancel
- * that lands while core's hydrateRowBodies is loading row bodies throws a plain
- * Error("cancelled"), which migrateTree treats as "db failed", then finishes
- * the page and marks it done WITHOUT its database — so a resume would skip it.
- * Freezing the saved map at the moment of cancel keeps that page "not done",
- * and the next run resumes it (database included).
+ * Stop persisting once the user cancelled (belt-and-braces: core already
+ * raises CancelledError, so nothing half-finished is marked done).
  */
 export function freezeOnCancel(store: StateStore, isCancelled: () => boolean): StateStore {
   return {

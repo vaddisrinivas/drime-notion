@@ -181,7 +181,7 @@ function runJob(port: chrome.runtime.Port) {
         isCancelled: () => cancelled,
         onEvent: (event) => post({ type: "event", event }),
       });
-      // A cancel can be swallowed inside core (see freezeOnCancel); report what the user asked for.
+      // Report what the user asked for even if the cancel landed after the last checkpoint.
       result.cancelled ||= cancelled;
       post({ type: "done", result: { ...result, stateKey: m.dryRun ? undefined : key } });
     } catch (e: any) {

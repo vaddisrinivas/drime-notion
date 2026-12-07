@@ -7,7 +7,7 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
-import { DrimeClient, migrateTree, type IRPage, type IRBlock } from "../../packages/core/src/index.ts";
+import { DrimeClient, migrateTree, memoryStore, type IRPage, type IRBlock } from "../../packages/core/src/index.ts";
 import { installFakeDrime } from "../support/fake-drime.ts";
 import { chromeStore, stateKey, savedProgress, type KV } from "../../packages/extension/src/chrome-store.ts";
 import { buildAuthorizeUrl, parseCallback, exchangeCode, runNotionOAuth, validateExchangeUrl } from "../../packages/extension/src/notion-oauth.ts";
@@ -62,7 +62,7 @@ test("chromeStore: cancelled tree migration resumes without duplicate notes", as
   assert.equal((await savedProgress(key, kv)).entries, 0);
 });
 
-test("freezeOnCancel: cancel during row-body loading still resumes the database (core gap workaround)", async (t) => {
+test("cancel during row-body loading: core reports it and the database is rebuilt on resume", async (t) => {
   const fake = installFakeDrime(); t.after(fake.restore);
   const { freezeOnCancel } = await import("../../packages/extension/src/chrome-store.ts");
   const rows = ["r1", "r2", "r3"].map((id) => ({ title: id, cells: {}, sourceId: id, hasBody: true }));
@@ -78,10 +78,12 @@ test("freezeOnCancel: cancel during row-body loading still resumes the database 
   } };
   const client = new DrimeClient({ token: "t", retryBaseMs: 0 });
   const kv = fakeKV(); const key = stateKey(0, "root");
-  // Without the wrapper, core swallows the cancel and marks the page done with no database:
-  const raw = await migrateTree(dbSrc, client, "root", { delayMs: 0, isCancelled: () => cancel });
-  assert.equal(raw.cancelled, false, "core gap still present (if this fails, core fixed it — drop freezeOnCancel)");
+  // Core itself reports the cancel and leaves the page resumable (regression for the old gap):
+  const rawStore = memoryStore();
+  const raw = await migrateTree(dbSrc, client, "root", { delayMs: 0, store: rawStore, isCancelled: () => cancel });
+  assert.equal(raw.cancelled, true);
   assert.equal(raw.databases, 0);
+  assert.notEqual(rawStore.data.root?.done, true, "page not marked done without its database");
   cancel = false;
   const first = await migrateTree(dbSrc, client, "root", { delayMs: 0, store: freezeOnCancel(chromeStore(key, kv), () => cancel), isCancelled: () => cancel });
   assert.equal(first.databases, 0);

@@ -239,7 +239,14 @@ export async function migrateTree(
     const key = db.sourceId;
     const prior = key ? map[key] : undefined;
     if (prior?.done && prior.viewId) return { dbId: prior.targetId, viewId: prior.viewId };
-    await hydrateRowBodies(db, (id) => slot(() => source.getPageById(id)), { isCancelled: opts.isCancelled });
+    try {
+      await hydrateRowBodies(db, (id) => slot(() => source.getPageById(id)), { isCancelled: opts.isCancelled });
+    } catch (e) {
+      // hydrateRowBodies stops with a plain Error on cancel; surface it as a real cancel so
+      // the page is NOT marked done without its database (a resume must rebuild it).
+      if (opts.isCancelled?.()) throw new CancelledError();
+      throw e;
+    }
     checkCancel();
     const withBody = db.rows.filter((r) => r.body?.length).length;
     databases++; rows += db.rows.length; rowBodies += withBody;
