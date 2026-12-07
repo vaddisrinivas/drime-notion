@@ -41,7 +41,12 @@ test("MCP: initialize, tools/list, doctor, migrate dry-run default", async () =>
 
     const list = await c.call("tools/list");
     const names = list.result.tools.map((t: any) => t.name).sort();
-    assert.deepEqual(names, ["backfill", "doctor", "export_page", "list_pages", "migrate"]);
+    assert.deepEqual(names, ["backfill", "diff", "doctor", "export_page", "list_pages", "migrate"]);
+    const diffTool = list.result.tools.find((t: any) => t.name === "diff");
+    assert.match(diffTool.description, /READ-ONLY/);
+    const badDiff = await c.call("tools/call", { name: "diff", arguments: {} });
+    assert.equal(badDiff.result.isError, true);
+    assert.match(badDiff.result.content[0].text, /url.*pageId/);
     const migrate = list.result.tools.find((t: any) => t.name === "migrate");
     assert.equal(migrate.inputSchema.properties.dryRun.default, true);
 

@@ -121,6 +121,31 @@ const tools: Tool[] = [
     },
   },
   {
+    name: "diff",
+    description:
+      "READ-ONLY. Compare a migrated Notion page tree with its Drime copy since the last sync: pages new in Notion, changed in Notion, " +
+      "changed in Drime, conflicting (changed on both sides) and deleted, with block counts/deltas. Needs a prior migrate/sync (ID map in the CLI's working directory).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        url: { type: "string", description: "Published Notion page URL (public source)." },
+        pageId: { type: "string", description: "Notion page id (official API; needs NOTION_TOKEN)." },
+        twoWay: { type: "boolean", default: false, description: "Classify Drime-only edits as pullable (as `sync --two-way` would)." },
+        ...workspaceProp,
+      },
+      additionalProperties: false,
+    },
+    run: async (a) => {
+      const url = str(a, "url"), pageId = str(a, "pageId");
+      if (!url && !pageId) return { text: "diff: provide `url` (published Notion page) or `pageId`.", isError: true };
+      const args = ["diff", "--json"];
+      if (url) args.push("--url", url); else args.push("--from", "notion", "--page", pageId!);
+      if (bool(a, "twoWay", false)) args.push("--two-way");
+      args.push(...common(a));
+      return result(await runCli(args));
+    },
+  },
+  {
     name: "backfill",
     description: "Add missing row page bodies to an EXISTING Drime database, matching rows by title. DRY-RUN BY DEFAULT; set dryRun=false to write.",
     inputSchema: {
