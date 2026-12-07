@@ -5,3 +5,4 @@ scratchpad/
 dist/
 packages/*/dist/
 graphify-out/
+.drime-notion/

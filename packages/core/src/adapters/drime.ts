@@ -1,5 +1,5 @@
 import type { IRPage, IRDatabase, IRProperty, IRPropertyType, IRCell, IRBlock } from "../ir.ts";
-import { pagePlainText } from "../ir.ts";
+import { pagePlainText, normTitle } from "../ir.ts";
 import { uuid } from "../uuid.ts";
 import type { SourceAdapter, TargetAdapter, WriteResult, PageRef } from "./types.ts";
 import { pageToBlockNote, blockToBlockNote } from "../mapping/ir-to-blocknote.ts";
@@ -25,6 +25,11 @@ export type DrimeConfig = {
   base?: string;        // default https://app.drime.cloud/api/v1
   workspaceId?: number; // default 0 (personal)
   appOrigin?: string;   // for building share URLs; default https://app.drime.cloud
+  /** Custom fetch (e.g. a session-cookie wrapper in an extension). */
+  fetch?: typeof fetch;
+  /** "bearer" (default) sends the token; "session" sends no Authorization
+   *  header and expects `fetch` to carry cookies/CSRF itself. */
+  auth?: "bearer" | "session";
 };
 
 export class DrimeClient {
@@ -32,9 +37,14 @@ export class DrimeClient {
   readonly token: string;
   readonly workspaceId: number;
   readonly appOrigin: string;
+  readonly auth: "bearer" | "session";
+  private readonly fetchImpl: typeof fetch;
+  private authHeaders(): Record<string, string> { return this.auth === "bearer" ? { Authorization: `Bearer ${this.token}` } : {}; }
 
   constructor(cfg: DrimeConfig) {
-    if (!cfg.token) throw new Error("DrimeClient: token is required (DRIME_API_TOKEN).");
+    this.auth = cfg.auth ?? "bearer";
+    if (!cfg.token && this.auth === "bearer") throw new Error("DrimeClient: token is required (DRIME_API_TOKEN).");
+    this.fetchImpl = cfg.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
     this.base = (cfg.base ?? "https://app.drime.cloud/api/v1").replace(/\/$/, "");
     this.token = cfg.token;
     this.workspaceId = cfg.workspaceId ?? 0;
@@ -51,10 +61,10 @@ export class DrimeClient {
     for (let attempt = 0; ; attempt++) {
       let res: Response;
       try {
-        res = await fetch(url, {
+        res = await this.fetchImpl(url, {
           method,
           headers: {
-            Authorization: `Bearer ${this.token}`,
+            ...this.authHeaders(),
             Accept: "application/json",
             ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
           },
@@ -131,6 +141,11 @@ export class DrimeClient {
     return this.unwrap(await this.req("GET", `${this.notesUrl}/${id}`), "note");
   }
 
+  /** Move a note to Drime's trash (used by rollback). */
+  async deleteNote(id: string): Promise<void> {
+    await this.req("POST", `${this.notesUrl}/${id}?_method=DELETE`);
+  }
+
   async listNotes(): Promise<any[]> {
     const arr = this.unwrap(await this.req("GET", this.notesUrl), "notes", "data");
     return Array.isArray(arr) ? arr : [];
@@ -180,9 +195,9 @@ export class DrimeClient {
       const fd = new FormData();
       fd.append("file", new Blob([buf], { type: ct }), `cover.${ext}`);
       if (this.workspaceId) fd.append("workspaceId", String(this.workspaceId));
-      const up = await fetch(`${this.base}/uploads`, {
+      const up = await this.fetchImpl(`${this.base}/uploads`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${this.token}`, Accept: "application/json" },
+        headers: { ...this.authHeaders(), Accept: "application/json" },
         body: fd,
       });
       if (!up.ok) return null;
@@ -274,6 +289,62 @@ export async function writeRowBody(
   const doc = body.map(blockToBlockNote);
   await rehostBlockNoteImages(doc, resolveUrl);
   await client.updateRow(dbId, rowId, { __row_note: JSON.stringify(doc) });
+}
+
+export type BackfillItem = {
+  title: string;
+  rowId?: string;          // matched Drime row
+  blocks: number;          // body blocks available from the source
+  action: "write" | "skip-has-body" | "skip-no-body" | "no-match" | "written" | "failed";
+  error?: string;
+};
+
+/** Add page bodies to an EXISTING Drime database from a source IRDatabase
+ *  (rows matched by normalized title; duplicate titles pair up in order).
+ *  Rows that already have a body are left alone unless `force`. With `dryRun`
+ *  nothing is written; the returned plan says what would happen. */
+export async function backfillRowBodies(
+  client: DrimeClient,
+  dbId: string,
+  src: IRDatabase,
+  opts: { force?: boolean; dryRun?: boolean; resolveUrl?: (u: string) => Promise<string | undefined>; log?: (s: string) => void } = {},
+): Promise<BackfillItem[]> {
+  const db = await client.getDatabase(dbId);
+  const primary = (db.fields ?? []).find((f: any) => f.is_primary) ?? (db.fields ?? [])[0];
+  if (!primary) throw new Error(`Drime database ${dbId} has no fields`);
+  const rows = await client.listRows(dbId);
+  const pool = new Map<string, any[]>();
+  for (const r of rows) {
+    const k = normTitle(String(r.values?.[primary.id] ?? ""));
+    if (!pool.has(k)) pool.set(k, []);
+    pool.get(k)!.push(r);
+  }
+  const out: BackfillItem[] = [];
+  for (const row of src.rows) {
+    const blocks = row.body?.length ?? 0;
+    const cand = pool.get(normTitle(row.title))?.shift();
+    if (!cand) { out.push({ title: row.title, blocks, action: "no-match" }); continue; }
+    if (!blocks) { out.push({ title: row.title, rowId: cand.id, blocks, action: "skip-no-body" }); continue; }
+    const has = typeof cand.values?.__row_note === "string" && cand.values.__row_note.length > 2;
+    if (has && !opts.force) { out.push({ title: row.title, rowId: cand.id, blocks, action: "skip-has-body" }); continue; }
+    if (opts.dryRun) { out.push({ title: row.title, rowId: cand.id, blocks, action: "write" }); continue; }
+    try {
+      await writeRowBody(client, dbId, cand.id, row.body!, opts.resolveUrl ?? ((u) => client.resolveImageUrl(u)));
+      out.push({ title: row.title, rowId: cand.id, blocks, action: "written" });
+      opts.log?.(`  ✓ ${row.title} (${blocks} blocks)`);
+    } catch (e: any) {
+      out.push({ title: row.title, rowId: cand.id, blocks, action: "failed", error: String(e?.message ?? e) });
+      opts.log?.(`  ✗ ${row.title}: ${e?.message ?? e}`);
+    }
+  }
+  return out;
+}
+
+/** Pull a Drime database id out of a dpages db URL or accept a bare uuid. */
+export function drimeDbIdFrom(s: string): string {
+  const m = /\/db\/([0-9a-f-]{36})/i.exec(s) ?? /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i.exec(s);
+  if (!m) throw new Error(`not a Drime database id or URL: ${s}`);
+  return m[1];
 }
 
 function coerceCell(p: IRProperty, v: IRCell): unknown {

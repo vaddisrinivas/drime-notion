@@ -3,28 +3,47 @@
   <head>
     <meta charset="utf-8" />
     <style>
-      body { font: 13px system-ui, sans-serif; width: 300px; padding: 12px; margin: 0; }
-      h1 { font-size: 14px; margin: 0 0 10px; }
+      body { font: 13px system-ui, sans-serif; width: 320px; padding: 12px; margin: 0; }
+      h1 { font-size: 14px; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; }
+      h1 a { font-size: 12px; font-weight: 400; }
       label { display: block; margin: 8px 0 2px; color: #444; }
-      input, select { width: 100%; box-sizing: border-box; padding: 5px; }
+      input[type=text], select { width: 100%; box-sizing: border-box; padding: 5px; }
+      .row { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
       button { margin-top: 12px; width: 100%; padding: 7px; font-weight: 600; cursor: pointer; }
+      button:disabled { cursor: default; opacity: .6; }
       #out { margin-top: 10px; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+      #detected { font-size: 11px; margin-top: 3px; min-height: 14px; }
       .muted { color: #888; font-size: 11px; }
+      .ok { color: #1a7f37; } .bad { color: #c0392b; }
+      #warn { display: none; background: #fff4e5; border: 1px solid #f0c36d; padding: 6px 8px; border-radius: 4px; margin-bottom: 8px; }
+      a { color: #0b66c3; cursor: pointer; }
     </style>
   </head>
   <body>
-    <h1>Drime ⇄ Notion</h1>
-    <label>Direction</label>
-    <select id="dir">
-      <option value="notion:drime">Notion → Drime</option>
-      <option value="drime:notion">Drime → Notion</option>
+    <h1>Drime ⇄ Notion <a id="settings">Settings</a></h1>
+    <div id="warn"></div>
+
+    <label>Source <span class="muted">(Notion / Drime page URL or id)</span></label>
+    <input id="src" type="text" placeholder="https://….notion.site/…  or  app.drime.cloud/dpages/…" />
+    <div id="detected" class="muted"></div>
+
+    <label>Mode</label>
+    <select id="mode">
+      <option value="page">Page — this page only</option>
+      <option value="tree">Whole tree — sub-pages + databases (Notion → Drime)</option>
     </select>
-    <label>Source id <span class="muted">(Notion page id / Drime uuid)</span></label>
-    <input id="id" placeholder="abc123… or a-uuid" />
-    <label id="parentLabel" style="display:none">Notion parent page id</label>
-    <input id="parent" style="display:none" placeholder="parent page id" />
+
+    <div id="parentWrap" style="display:none">
+      <label>Notion parent page <span class="muted">(URL or id, shared with your integration)</span></label>
+      <input id="parent" type="text" placeholder="https://www.notion.so/…" />
+    </div>
+
+    <div id="dryWrap" class="row" style="display:none">
+      <input id="dryRun" type="checkbox" /><label for="dryRun" style="margin:0">Dry run (read &amp; count only, no writes)</label>
+    </div>
+
     <button id="go">Transfer</button>
-    <div id="out" class="muted">Tokens are read from extension storage (set once in options).</div>
+    <div id="out" class="muted"></div>
     <script type="module" src="popup.js"></script>
   </body>
 </html>

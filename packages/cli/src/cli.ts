@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-import { readFile, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
+import { createInterface } from "node:readline/promises";
 import {
   pagePlainText, pageToDrimeJson, blockNoteDocToIR,
   fidelityReport, formatFidelity,
   DrimeClient, DrimeTarget, DrimeSource,
   NotionClient, NotionSource, NotionTarget, NotionPublicSource,
+  backfillRowBodies, drimeDbIdFrom, hydrateRowBodies,
   type SourceAdapter, type TargetAdapter, type WriteResult, type IRDatabase,
 } from "../../core/src/index.ts";
 import { NotionJsonSource } from "./sources/notion-json.ts";
@@ -30,6 +32,17 @@ function arg(flags: string[], def?: string): string | undefined {
   }
   return def;
 }
+
+function has(flag: string): boolean { return process.argv.includes(flag); }
+const JSON_OUT = has("--json");
+const DRY = has("--dry-run") || has("-n");
+
+/** Print a result: JSON with --json, else the human line(s). */
+function emit(obj: unknown, human: string) {
+  process.stdout.write(JSON_OUT ? JSON.stringify(obj, null, 2) + "\n" : human);
+}
+/** Progress to stderr (silent with --json so stdout stays machine-readable). */
+function info(line: string) { if (!JSON_OUT) process.stderr.write(line + "\n"); }
 
 function drimeClient(): DrimeClient {
   const wsArg = arg(["--workspace", "--workspaceId"]);
@@ -93,9 +106,10 @@ async function cmdImport() {
     process.stderr.write(`→ reading database from ${source.name}…\n`);
     const db: IRDatabase = await source.getDatabase(id);
     process.stderr.write(`  "${db.title}"  (${db.properties.length} properties, ${db.rows.length} rows)\n`);
+    if (DRY) { emit({ dryRun: true, kind: "database", title: db.title, properties: db.properties.length, rows: db.rows.length, target: target.name }, `(dry run) would create database "${db.title}" in ${target.name}\n`); return; }
     process.stderr.write(`→ writing to ${target.name}…\n`);
     const res = await target.writeDatabase(db);
-    process.stdout.write(`✓ ${res.title}\n  ${res.url}\n`);
+    emit(res, `✓ ${res.title}\n  ${res.url}\n`);
     return;
   }
 
@@ -103,9 +117,10 @@ async function cmdImport() {
   const page = await source.getPage(id);
   const blockCount = (function count(bs: any[]): number { return bs.reduce((n, b) => n + 1 + (b.children ? count(b.children) : 0), 0); })(page.blocks);
   process.stderr.write(`  "${page.title}"  (${blockCount} blocks, ${pagePlainText(page).length} chars)\n`);
+  if (DRY) { emit({ dryRun: true, kind: "page", title: page.title, blocks: blockCount, target: target.name }, `(dry run) would create page "${page.title}" (${blockCount} blocks) in ${target.name}\n`); return; }
   process.stderr.write(`→ writing to ${target.name}…\n`);
   const res = await target.writePage(page);
-  process.stdout.write(`✓ ${res.title}\n  ${res.url}\n`);
+  emit(res, `✓ ${res.title}\n  ${res.url}\n`);
 }
 
 async function cmdMigrate() {
@@ -131,12 +146,24 @@ async function cmdMigrate() {
     source = ps; rootId = ps.pageId;
     process.stderr.write(`→ migrating Notion page tree (public) → Drime (workspace ${drime.workspaceId})…\n`);
   }
+  // Idempotent by default: progress lives in a per-root manifest, so a re-run
+  // resumes instead of duplicating. --fresh starts over; --manifest overrides.
+  let manifestPath = arg(["--manifest", "--resume"]);
+  if (!manifestPath && !DRY) {
+    await mkdir(".drime-notion/manifests", { recursive: true });
+    manifestPath = `.drime-notion/manifests/${rootId.replace(/-/g, "")}-ws${drime.workspaceId}.json`;
+    if (has("--fresh") && existsSync(manifestPath)) await writeFile(manifestPath, "{}");
+  }
+  if (DRY) info("(dry run — reading only, nothing will be written)");
   const res = await migrateTree(source, drime, rootId, {
     maxDepth: depth ? Number(depth) : undefined,
-    manifestPath: arg(["--manifest", "--resume"]),
-    log: (line) => process.stderr.write(line + "\n"),
+    manifestPath,
+    dryRun: DRY,
+    log: (line) => info(line),
   });
-  process.stdout.write(`✓ migrated ${res.pages} page(s), ${res.databases} database(s), ${res.rows} row(s)\n  root: ${res.rootUrl}\n`);
+  emit({ ...res, manifest: manifestPath ?? null },
+    `${DRY ? "(dry run) would migrate" : "✓ migrated"} ${res.pages} page(s), ${res.databases} database(s), ${res.rows} row(s) (${res.rowBodies} with page bodies)\n  root: ${res.rootUrl}\n${manifestPath ? `  manifest: ${manifestPath}  (re-run resumes; undo with: drime-notion rollback --manifest ${manifestPath})\n` : ""}`);
+  if (JSON_OUT) return;
   if (res.blocksIsolated) {
     process.stdout.write(`\nℹ ${res.blocksIsolated} block(s) were rejected by the host's security filter and replaced with a notice linking to the original; the rest of each page imported.\n`);
   }
@@ -229,6 +256,11 @@ async function cmdApply() {
   if (!file) throw new Error("apply: --file <page.drime.json> [--to drime|notion --parent <id>]");
   const to = arg(["--to"], "drime")!;
   const env = JSON.parse(await readFile(file, "utf8")) as DrimePortable;
+  if (DRY) {
+    const rep = fidelityReport(env.content ?? [], to as any);
+    emit({ dryRun: true, title: env?.note?.title, blocks: (env.content ?? []).length, to, fidelity: rep }, `(dry run) would apply "${env?.note?.title ?? "Untitled"}" → ${to}\n${formatFidelity(rep, to as any)}\n`);
+    return;
+  }
   process.stderr.write(`→ applying "${env?.note?.title ?? "Untitled"}" → ${to}…\n`);
   const res = await writeEnvelope(env, to);
   process.stderr.write(formatFidelity(fidelityReport(env.content ?? [], to as any), to as any) + "\n");
@@ -246,6 +278,11 @@ async function cmdMove() {
   const env = await readEnvelope(locator, from);
   const hub = arg(["--out", "-o"]) ?? `${slugify(env.note.title)}.drime.json`;
   await writeFile(hub, JSON.stringify(env, null, 2));
+  if (DRY) {
+    const rep = fidelityReport(env.content ?? [], to as any);
+    emit({ dryRun: true, title: env.note.title, blocks: env.content.length, to, hub, fidelity: rep }, `(dry run) would move "${env.note.title}" → ${to}  (hub saved: ${hub})\n${formatFidelity(rep, to as any)}\n`);
+    return;
+  }
   const res = await writeEnvelope(env, to);
   process.stderr.write(formatFidelity(fidelityReport(env.content ?? [], to as any), to as any) + "\n");
   process.stdout.write(`✓ ${fromKind} → ${to}: "${res.title}"\n  page: ${res.url}\n  hub:  ${hub}\n`);
@@ -255,7 +292,118 @@ async function cmdList() {
   const source = makeSource();
   if (!source.listPages) throw new Error(`${source.name} does not support listing`);
   const pages = await source.listPages();
-  for (const p of pages) process.stdout.write(`${p.id}\t${p.title}\n`);
+  emit(pages, pages.map((p) => `${p.id}\t${p.title}`).join("\n") + "\n");
+}
+
+async function cmdBackfill() {
+  // Add row page bodies to an EXISTING Drime database (e.g. one migrated before
+  // bodies were carried), matching rows by title. Source: published URL or the
+  // official API (--from notion --database <id>).
+  const dbArg = arg(["--db", "--drime-db"]);
+  if (!dbArg) throw new Error("backfill: --db <drime database id or dpages/db URL>  and  --url <published notion database>  OR  --from notion --database <notion db id>");
+  const dbId = drimeDbIdFrom(dbArg);
+  const drime = drimeClient();
+  let src: IRDatabase | undefined;
+  if (arg(["--from"]) === "notion") {
+    const nid = arg(["--database", "--page"]);
+    if (!nid) throw new Error("backfill --from notion needs --database <notion database id>");
+    info("→ reading Notion database (official API, with row bodies)…");
+    src = await new NotionSource(new NotionClient({ token: process.env.NOTION_TOKEN ?? "", version: process.env.NOTION_VERSION })).getDatabase(nid);
+  } else {
+    const u = arg(["--url"]);
+    if (!u) throw new Error("backfill: --url <published notion database page>");
+    info("→ reading published Notion database…");
+    const ps = new NotionPublicSource(u);
+    const page = await ps.getPageById(ps.pageId);
+    src = page.database ?? page.blocks.find((b) => b.type === "child_database")?.database;
+    if (!src) throw new Error("that Notion page is not (and does not contain) a database");
+    const n = await hydrateRowBodies(src, (id) => ps.getPageById(id), { pause: () => new Promise((r) => setTimeout(r, 200)) });
+    info(`  ${src.rows.length} rows, ${n} with bodies`);
+  }
+  info(`→ ${DRY ? "planning" : "writing"} bodies into Drime database ${dbId}…`);
+  const items = await backfillRowBodies(drime, dbId, src, { force: has("--force"), dryRun: DRY, log: info });
+  const count = (a: string) => items.filter((i) => i.action === a).length;
+  const summary = { written: count("written"), wouldWrite: count("write"), skippedHasBody: count("skip-has-body"), noBody: count("skip-no-body"), noMatch: count("no-match"), failed: count("failed") };
+  const lines = items.map((i) => `  ${({ write: "→", written: "✓", "skip-has-body": "=", "skip-no-body": "·", "no-match": "?", failed: "✗" } as any)[i.action]} ${i.title}${i.blocks ? ` (${i.blocks} blocks)` : ""}${i.action === "no-match" ? "  — no Drime row with this title" : ""}${i.action === "skip-has-body" ? "  — already has a body (use --force)" : ""}${i.error ? "  — " + i.error : ""}`);
+  emit({ dbId, dryRun: DRY, summary, items }, `${lines.join("\n")}\n${DRY ? "(dry run) would write" : "✓ wrote"} ${DRY ? summary.wouldWrite : summary.written} body(ies); ${summary.skippedHasBody} already had one, ${summary.noMatch} unmatched, ${summary.failed} failed\n`);
+  if (summary.failed) process.exitCode = 1;
+}
+
+async function cmdRollback() {
+  // Undo a migrate: move every note it created (listed in its manifest) to the
+  // Drime trash. Children first. Trash is recoverable in Drime.
+  const file = arg(["--manifest"]);
+  if (!file) throw new Error("rollback: --manifest <.drime-notion/manifests/....json>  [--yes]");
+  const manifest = JSON.parse(readFileSync(file, "utf8")) as Record<string, { drimeId: string; title: string }>;
+  const entries = Object.values(manifest).reverse(); // children were recorded after parents
+  if (!has("--yes") || DRY) {
+    emit({ dryRun: true, notes: entries }, `Would move ${entries.length} note(s) to the Drime trash:\n${entries.map((e) => `  - ${e.title}  (${e.drimeId})`).join("\n")}\nRe-run with --yes to do it.\n`);
+    return;
+  }
+  const drime = drimeClient();
+  let ok = 0; const failed: string[] = [];
+  for (const e of entries) {
+    try { await drime.deleteNote(e.drimeId); ok++; info(`  🗑 ${e.title}`); }
+    catch (err: any) { failed.push(`${e.title}: ${err?.message ?? err}`); }
+  }
+  if (!failed.length) await writeFile(file, "{}");
+  emit({ trashed: ok, failed }, `✓ moved ${ok} note(s) to the Drime trash${failed.length ? `; ${failed.length} failed:\n  ${failed.join("\n  ")}` : ""}\n`);
+  if (failed.length) process.exitCode = 1;
+}
+
+async function cmdDoctor() {
+  // Check config + connectivity without printing any secret.
+  const checks: { name: string; ok: boolean; detail: string }[] = [];
+  const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail });
+  const major = Number(process.versions.node.split(".")[0]);
+  add("node", major >= 22, `v${process.versions.node}${major >= 22 ? "" : " (need >= 22)"}`);
+  add(".env", existsSync(".env"), existsSync(".env") ? "found" : "missing (run: drime-notion init)");
+  const dt = process.env.DRIME_API_TOKEN;
+  if (!dt) add("drime token", false, "DRIME_API_TOKEN not set");
+  else {
+    try { const n = await drimeClient().listNotes(); add("drime token", true, `ok — ${n.length} note(s) visible, workspace ${process.env.DRIME_WORKSPACE_ID ?? 0}`); }
+    catch (e: any) { add("drime token", false, String(e?.message ?? e).slice(0, 160)); }
+  }
+  const nt = process.env.NOTION_TOKEN;
+  if (!nt) add("notion token", false, "NOTION_TOKEN not set (only needed for private workspaces / --to notion)");
+  else {
+    try {
+      const c = new NotionClient({ token: nt, version: process.env.NOTION_VERSION });
+      const me = await c.me();
+      const pages = await c.search("", "page");
+      add("notion token", true, `ok — integration "${me?.name ?? me?.bot?.owner?.type ?? "?"}", ${pages.length} page(s) shared with it`);
+    } catch (e: any) { add("notion token", false, String(e?.message ?? e).split("\n")[0].slice(0, 160)); }
+  }
+  emit({ ok: checks.every((c) => c.ok || c.name === "notion token"), checks },
+    checks.map((c) => `${c.ok ? "✓" : "✗"} ${c.name.padEnd(13)} ${c.detail}`).join("\n") + "\n");
+  if (checks.some((c) => !c.ok && c.name !== "notion token")) process.exitCode = 1;
+}
+
+async function cmdInit() {
+  // Interactive .env setup. Existing values are kept unless replaced; secrets
+  // are never echoed back.
+  const cur: Record<string, string> = {};
+  if (existsSync(".env")) for (const line of readFileSync(".env", "utf8").split("\n")) {
+    const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/.exec(line); if (m) cur[m[1]] = m[2];
+  }
+  const rl = createInterface({ input: process.stdin, output: process.stderr });
+  const ask = async (key: string, prompt: string, secret = false, def = "") => {
+    const has = cur[key] ? (secret ? " [set — Enter to keep]" : ` [${cur[key]}]`) : def ? ` [${def}]` : "";
+    const v = (await rl.question(`${prompt}${has}: `)).trim();
+    cur[key] = v || cur[key] || def;
+  };
+  process.stderr.write("drime-notion setup — values are saved to ./.env (git-ignored)\n\n");
+  await ask("DRIME_API_TOKEN", "Drime API token (app.drime.cloud → Settings → Developers)", true);
+  await ask("DRIME_WORKSPACE_ID", "Drime workspace id (0 = personal)", false, "0");
+  await ask("DRIME_BASE", "Drime API base", false, "https://app.drime.cloud/api/v1");
+  await ask("NOTION_TOKEN", "Notion integration token (optional; notion.so/my-integrations)", true);
+  await ask("NOTION_VERSION", "Notion API version", false, "2022-06-28");
+  rl.close();
+  const body = Object.entries(cur).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}=${v}`).join("\n") + "\n";
+  await writeFile(".env", body, { mode: 0o600 });
+  for (const [k, v] of Object.entries(cur)) process.env[k] = v;
+  process.stderr.write("\n✓ wrote .env — checking…\n");
+  await cmdDoctor();
 }
 
 const HELP = `drime-notion — Notion <-> Drime Pages interop
@@ -282,10 +430,24 @@ Examples:
   drime-notion move   --url https://foo.notion.site/Page-abc... --to drime   # Notion -> Drime
   drime-notion move   --page <DRIME_UUID> --to notion --parent <ID>          # Drime -> Notion
 
-Other commands:
-  drime-notion migrate --url <published notion page url>        [--depth <n>]  # public tree + databases
+Tree migration (sub-pages + databases + every row's page body):
+  drime-notion migrate --url <published notion page url>        [--depth <n>]  # public, no token
   drime-notion migrate --from notion --page <notion page id>    [--depth <n>]  # PRIVATE workspace (NOTION_TOKEN)
-    add --manifest <file.json> to any migrate to resume after a crash / skip done pages
+    re-runs resume (manifest in .drime-notion/manifests/); --fresh starts over
+  drime-notion rollback --manifest <file> [--yes]              # move everything a migrate created to the Drime trash
+
+Fix an existing database:
+  drime-notion backfill --db <drime db url|id> --url <published notion db>      # add missing row bodies
+  drime-notion backfill --db <drime db url|id> --from notion --database <id>   # same, via NOTION_TOKEN
+    --force overwrites rows that already have a body
+
+Setup:
+  drime-notion init     # interactive .env setup, then doctor
+  drime-notion doctor   # check node, tokens, connectivity (no secrets printed)
+
+Global flags:  --dry-run (-n) read + plan, write nothing   --json machine-readable output
+
+Other commands:
   drime-notion import  --from <notion|notion-json|markdown|drime> ... --to <drime|notion>  # direct, no hub file
   drime-notion list    --from <notion|drime>
 
@@ -308,9 +470,15 @@ async function main() {
     else if (cmd === "apply") await cmdApply();
     else if (cmd === "move") await cmdMove();
     else if (cmd === "list") await cmdList();
+    else if (cmd === "backfill") await cmdBackfill();
+    else if (cmd === "rollback") await cmdRollback();
+    else if (cmd === "doctor") await cmdDoctor();
+    else if (cmd === "init") await cmdInit();
+    else if (cmd === "--version" || cmd === "-v" || cmd === "version") process.stdout.write(`drime-notion ${JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")).version}\n`);
     else process.stdout.write(HELP);
   } catch (e: any) {
-    process.stderr.write(`✗ ${e?.message ?? e}\n`);
+    if (JSON_OUT) process.stdout.write(JSON.stringify({ error: String(e?.message ?? e) }) + "\n");
+    else process.stderr.write(`✗ ${e?.message ?? e}\n`);
     process.exit(1);
   }
 }

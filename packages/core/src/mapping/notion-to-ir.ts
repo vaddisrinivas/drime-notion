@@ -34,7 +34,10 @@ const HEADINGS: Record<string, number> = { heading_1: 1, heading_2: 2, heading_3
 export function notionBlockToIR(nb: any): IRBlock | null {
   const t: string = nb.type;
   const data = nb[t] ?? {};
-  const children: IRBlock[] = notionBlocksToIR(nb.children); // synced blocks flattened
+  // Children arrive top-level (API reads, `nb.children`) or nested under the
+  // type key (create payloads / exports, `nb[type].children`). Accept both.
+  const rawKids = nb.children ?? nb?.[nb?.type]?.children;
+  const children: IRBlock[] = notionBlocksToIR(rawKids); // synced blocks flattened
 
   const base = (type: IRBlockType, extra: Partial<IRBlock> = {}): IRBlock => ({
     type,
@@ -62,7 +65,7 @@ export function notionBlockToIR(nb: any): IRBlock | null {
     case "column": return { type: "column", width: data.width_ratio, ...(children.length ? { children } : {}) };
     case "table": {
       // Cells live on the raw table_row children, not in the mapped IR children.
-      const rows = (nb.children ?? []).map((r: any) => (r.table_row?.cells ?? []).map((cell: any) => richToIR(cell)));
+      const rows = (rawKids ?? []).map((r: any) => (r.table_row?.cells ?? []).map((cell: any) => richToIR(cell)));
       return { type: "table", tableRows: rows };
     }
     case "table_row": return null; // consumed by the table above
@@ -87,7 +90,7 @@ export function notionBlocksToIR(blocks: any[]): IRBlock[] {
   const out: IRBlock[] = [];
   for (const nb of blocks ?? []) {
     // Synced blocks have no equivalent elsewhere: inline their content losslessly.
-    if (nb?.type === "synced_block") { out.push(...notionBlocksToIR(nb.children ?? [])); continue; }
+    if (nb?.type === "synced_block") { out.push(...notionBlocksToIR(nb.children ?? nb.synced_block?.children ?? [])); continue; }
     const ir = notionBlockToIR(nb);
     if (ir) out.push(ir);
   }
