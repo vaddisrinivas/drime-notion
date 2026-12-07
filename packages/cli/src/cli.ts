@@ -7,52 +7,18 @@ import {
   fidelityReport, formatFidelity,
   DrimeClient, DrimeTarget, DrimeSource,
   NotionClient, NotionSource, NotionTarget, NotionPublicSource,
-  backfillRowBodies, drimeDbIdFrom, hydrateRowBodies,
+  backfillRowBodies, drimeDbIdFrom, hydrateRowBodies, normalizeIdMap,
   type SourceAdapter, type TargetAdapter, type WriteResult, type IRDatabase,
 } from "../../core/src/index.ts";
 import { NotionJsonSource } from "./sources/notion-json.ts";
 import { MarkdownSource } from "./sources/markdown.ts";
-import { migrateTree, rehostBodyImages } from "./migrate.ts";
+import { migrateTree, rehostBodyImages, fileStore } from "./migrate.ts";
 
-// --- tiny env loader (.env), no dependency ---
-async function loadEnv() {
-  if (!existsSync(".env")) return;
-  const txt = await readFile(".env", "utf8");
-  for (const line of txt.split("\n")) {
-    const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/.exec(line);
-    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
-  }
-}
-
-function arg(flags: string[], def?: string): string | undefined {
-  const argv = process.argv;
-  for (const f of flags) {
-    const i = argv.indexOf(f);
-    if (i >= 0 && argv[i + 1]) return argv[i + 1];
-  }
-  return def;
-}
-
-function has(flag: string): boolean { return process.argv.includes(flag); }
-const JSON_OUT = has("--json");
-const DRY = has("--dry-run") || has("-n");
-
-/** Print a result: JSON with --json, else the human line(s). */
-function emit(obj: unknown, human: string) {
-  process.stdout.write(JSON_OUT ? JSON.stringify(obj, null, 2) + "\n" : human);
-}
-/** Progress to stderr (silent with --json so stdout stays machine-readable). */
-function info(line: string) { if (!JSON_OUT) process.stderr.write(line + "\n"); }
-
-function drimeClient(): DrimeClient {
-  const wsArg = arg(["--workspace", "--workspaceId"]);
-  const wsId = wsArg !== undefined ? Number(wsArg) : (process.env.DRIME_WORKSPACE_ID ? Number(process.env.DRIME_WORKSPACE_ID) : 0);
-  return new DrimeClient({
-    token: process.env.DRIME_API_TOKEN ?? "",
-    base: process.env.DRIME_BASE,
-    workspaceId: wsId,
-  });
-}
+import {
+  loadEnv, arg, has, JSON_OUT, DRY, emit, info, drimeClient, notionClient, recordRun, progressBar, type Command,
+} from "./context.ts";
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 function makeSource(): SourceAdapter {
   const from = arg(["--from"], "notion");
@@ -146,7 +112,7 @@ async function cmdMigrate() {
     source = ps; rootId = ps.pageId;
     process.stderr.write(`→ migrating Notion page tree (public) → Drime (workspace ${drime.workspaceId})…\n`);
   }
-  // Idempotent by default: progress lives in a per-root manifest, so a re-run
+  // Idempotent by default: progress lives in a per-root ID map, so a re-run
   // resumes instead of duplicating. --fresh starts over; --manifest overrides.
   let manifestPath = arg(["--manifest", "--resume"]);
   if (!manifestPath && !DRY) {
@@ -155,22 +121,41 @@ async function cmdMigrate() {
     if (has("--fresh") && existsSync(manifestPath)) await writeFile(manifestPath, "{}");
   }
   if (DRY) info("(dry run — reading only, nothing will be written)");
-  const res = await migrateTree(source, drime, rootId, {
+  const bar = progressBar();
+  const t0 = Date.now();
+  const res = await migrateTree(source as any, drime, rootId, {
     maxDepth: depth ? Number(depth) : undefined,
-    manifestPath,
+    concurrency: Number(arg(["--concurrency", "-c"]) ?? 1),
+    incremental: has("--incremental") || has("--sync"),
+    verify: !has("--no-verify") && !DRY,
     dryRun: DRY,
-    log: (line) => info(line),
+    store: manifestPath ? fileStore(manifestPath) : undefined,
+    onEvent: (e) => {
+      const pad = "  ".repeat((e as any).depth ?? 0);
+      if (e.type === "progress") { bar.update(e.done, e.discovered); return; }
+      bar.clear();
+      if (e.type === "page") info(`${pad}${e.action === "skip" ? "=" : e.action === "update" ? "↻" : "•"} ${e.title}`);
+      else if (e.type === "database") info(`${pad}  ↳ database "${e.title}": ${e.rows} rows (${e.rowBodies} with bodies)`);
+      else if (e.type === "log") info(`${pad}  ${e.line}`);
+      else if (e.type === "warn") info(`${pad}  ⚠ ${e.line}`);
+    },
   });
-  emit({ ...res, manifest: manifestPath ?? null },
-    `${DRY ? "(dry run) would migrate" : "✓ migrated"} ${res.pages} page(s), ${res.databases} database(s), ${res.rows} row(s) (${res.rowBodies} with page bodies)\n  root: ${res.rootUrl}\n${manifestPath ? `  manifest: ${manifestPath}  (re-run resumes; undo with: drime-notion rollback --manifest ${manifestPath})\n` : ""}`);
+  bar.clear();
+  const bad = res.verify.filter((v) => !v.ok);
+  recordRun({ cmd: "migrate", source: official ? "notion" : "notion-public", root: rootId, dryRun: DRY, pages: res.pages, updated: res.updated, skipped: res.skipped, databases: res.databases, rows: res.rows, rowBodies: res.rowBodies, failures: res.failures.length, verifyMismatches: bad.length, ms: Date.now() - t0 });
+  const { idMap, ...summary } = res;
+  emit({ ...summary, manifest: manifestPath ?? null },
+    `${DRY ? "(dry run) would migrate" : "✓ migrated"} ${res.pages} new page(s)${res.updated ? `, ${res.updated} updated` : ""}${res.skipped ? `, ${res.skipped} unchanged` : ""}, ${res.databases} database(s), ${res.rows} row(s) (${res.rowBodies} with page bodies)\n  root: ${res.rootUrl}\n${res.verify.length ? `  verified: ${res.verify.length - bad.length}/${res.verify.length} pages stored exactly as sent\n` : ""}${manifestPath ? `  id map: ${manifestPath}  (re-run resumes; --incremental re-syncs changed pages; undo: drime-notion rollback --manifest ${manifestPath})\n` : ""}`);
   if (JSON_OUT) return;
   if (res.blocksIsolated) {
     process.stdout.write(`\nℹ ${res.blocksIsolated} block(s) were rejected by the host's security filter and replaced with a notice linking to the original; the rest of each page imported.\n`);
   }
   if (res.failures.length) {
-    process.stdout.write(`\n⚠ ${res.failures.length} page(s) created but body not written:\n`);
+    process.stdout.write(`\n⚠ ${res.failures.length} page(s) created but body not written (re-run the same command to retry them):\n`);
     for (const f of res.failures) process.stdout.write(`  - ${f.title}  (drime ${f.drimeId}, notion ${f.sourceId})\n`);
+    process.exitCode = 1;
   }
+  if (bad.length) process.exitCode = 1;
 }
 
 // --- .drime.json hub: both directions flow through this one envelope ---------
@@ -334,8 +319,9 @@ async function cmdRollback() {
   // Drime trash. Children first. Trash is recoverable in Drime.
   const file = arg(["--manifest"]);
   if (!file) throw new Error("rollback: --manifest <.drime-notion/manifests/....json>  [--yes]");
-  const manifest = JSON.parse(readFileSync(file, "utf8")) as Record<string, { drimeId: string; title: string }>;
-  const entries = Object.values(manifest).reverse(); // children were recorded after parents
+  const manifest = normalizeIdMap(JSON.parse(readFileSync(file, "utf8")));
+  // Notes only (databases + rows live on notes). Children were recorded after parents.
+  const entries = Object.values(manifest).filter((e) => e.kind === "page").map((e) => ({ drimeId: e.targetId, title: e.title })).reverse();
   if (!has("--yes") || DRY) {
     emit({ dryRun: true, notes: entries }, `Would move ${entries.length} note(s) to the Drime trash:\n${entries.map((e) => `  - ${e.title}  (${e.drimeId})`).join("\n")}\nRe-run with --yes to do it.\n`);
     return;
@@ -347,6 +333,7 @@ async function cmdRollback() {
     catch (err: any) { failed.push(`${e.title}: ${err?.message ?? err}`); }
   }
   if (!failed.length) await writeFile(file, "{}");
+  recordRun({ cmd: "rollback", manifest: file, trashed: ok, failed: failed.length });
   emit({ trashed: ok, failed }, `✓ moved ${ok} note(s) to the Drime trash${failed.length ? `; ${failed.length} failed:\n  ${failed.join("\n  ")}` : ""}\n`);
   if (failed.length) process.exitCode = 1;
 }
@@ -406,6 +393,34 @@ async function cmdInit() {
   await cmdDoctor();
 }
 
+async function cmdStats() {
+  // Local run history (.drime-notion/runs.jsonl). Nothing is ever uploaded.
+  const f = ".drime-notion/runs.jsonl";
+  const runs = existsSync(f) ? readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+  const by = (k: string) => runs.reduce((a: number, r: any) => a + (Number(r[k]) || 0), 0);
+  const real = runs.filter((r: any) => !r.dryRun);
+  const summary = {
+    runs: runs.length, byCommand: runs.reduce((a: any, r: any) => ((a[r.cmd] = (a[r.cmd] ?? 0) + 1), a), {}),
+    pagesCreated: real.reduce((a: number, r: any) => a + (Number(r.pages) || 0), 0), rowsCreated: by("rows"), failures: by("failures"),
+    verifyMismatches: by("verifyMismatches"), last: runs.at(-1) ?? null,
+  };
+  emit({ ...summary, recent: runs.slice(-10) }, `${runs.length} run(s) recorded locally (${f})\n  by command: ${Object.entries(summary.byCommand).map(([k, v]) => `${k} ${v}`).join(", ") || "—"}\n  pages created: ${summary.pagesCreated}, rows: ${summary.rowsCreated}, failures: ${summary.failures}, verify mismatches: ${summary.verifyMismatches}\n${runs.slice(-5).map((r: any) => `  ${r.at}  ${r.cmd}${r.dryRun ? " (dry)" : ""}  ${r.pages ?? r.written ?? ""}`).join("\n")}\n`);
+}
+
+/** Plugin commands: every ./commands/*.ts exporting `command: Command`. */
+async function loadPlugins(): Promise<Map<string, Command>> {
+  const out = new Map<string, Command>();
+  const dir = fileURLToPath(new URL("./commands/", import.meta.url));
+  let files: string[] = [];
+  try { files = readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")); } catch { return out; }
+  for (const f of files.sort()) {
+    const mod = await import(new URL(`./commands/${f}`, import.meta.url).href);
+    const list: Command[] = mod.commands ?? (mod.command ? [mod.command] : []);
+    for (const c of list) out.set(c.name, c);
+  }
+  return out;
+}
+
 const HELP = `drime-notion — Notion <-> Drime Pages interop
 
 Everything flows through one portable hub format: .drime.json
@@ -445,7 +460,11 @@ Setup:
   drime-notion init     # interactive .env setup, then doctor
   drime-notion doctor   # check node, tokens, connectivity (no secrets printed)
 
-Global flags:  --dry-run (-n) read + plan, write nothing   --json machine-readable output
+Migrate flags: --concurrency <n> (default 1)  --incremental (re-sync changed pages)  --no-verify  --fresh
+
+Global flags:  --dry-run (-n) read + plan, write nothing   --json machine-readable output   --no-history
+
+Local history: drime-notion stats   (runs recorded in .drime-notion/runs.jsonl; never uploaded)
 
 Other commands:
   drime-notion import  --from <notion|notion-json|markdown|drime> ... --to <drime|notion>  # direct, no hub file
@@ -461,9 +480,11 @@ use 'migrate'. Columns/tables/equations/bookmarks now survive BOTH directions.
 `;
 
 async function main() {
-  await loadEnv();
+  loadEnv();
   const cmd = process.argv[2];
+  const plugins = await loadPlugins();
   try {
+    if (cmd && plugins.has(cmd)) { await plugins.get(cmd)!.run(); return; }
     if (cmd === "import") await cmdImport();
     else if (cmd === "migrate") await cmdMigrate();
     else if (cmd === "export") await cmdExport();
@@ -474,8 +495,13 @@ async function main() {
     else if (cmd === "rollback") await cmdRollback();
     else if (cmd === "doctor") await cmdDoctor();
     else if (cmd === "init") await cmdInit();
+    else if (cmd === "stats") await cmdStats();
+    else if (cmd === "retry-failed") await cmdMigrate(); // same command: the ID map makes re-runs retry unfinished pages
     else if (cmd === "--version" || cmd === "-v" || cmd === "version") process.stdout.write(`drime-notion ${JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")).version}\n`);
-    else process.stdout.write(HELP);
+    else {
+      process.stdout.write(HELP);
+      if (plugins.size) process.stdout.write(`\nMore commands:\n${[...plugins.values()].map((c) => `  drime-notion ${c.name.padEnd(12)} ${c.summary}`).join("\n")}\n`);
+    }
   } catch (e: any) {
     if (JSON_OUT) process.stdout.write(JSON.stringify({ error: String(e?.message ?? e) }) + "\n");
     else process.stderr.write(`✗ ${e?.message ?? e}\n`);

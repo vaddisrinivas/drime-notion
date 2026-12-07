@@ -110,7 +110,12 @@ test("buildDatabaseOnNote: fields, coerced cells and __row_note for rows with bo
   };
   const res = await buildDatabaseOnNote(new DrimeClient({ token: "tok", base: BASE }), "note1", db);
   assert.deepEqual(unexpected, []);
-  assert.deepEqual(res, { dbId: "db1", viewId: "v_grid" });
+  assert.equal(res.dbId, "db1");
+  assert.equal(res.viewId, "v_grid");
+  // One created row id per source row, in order (feeds the shared ID map).
+  assert.equal(res.rowIds.length, db.rows.length);
+  assert.ok(res.rowIds.every((id) => typeof id === "string" && id.length > 0));
+  assert.equal(res.fieldIds.Status, "f_Status");
 
   const create = m.calls[0];
   assert.deepEqual(create.body, { note_id: "note1", title: "Tasks", workspaceId: 0 });

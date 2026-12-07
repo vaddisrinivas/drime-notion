@@ -30,6 +30,8 @@ export type DrimeConfig = {
   /** "bearer" (default) sends the token; "session" sends no Authorization
    *  header and expects `fetch` to carry cookies/CSRF itself. */
   auth?: "bearer" | "session";
+  /** Base backoff for retries (ms); default 1000. Tests use 0. */
+  retryBaseMs?: number;
 };
 
 export class DrimeClient {
@@ -39,11 +41,13 @@ export class DrimeClient {
   readonly appOrigin: string;
   readonly auth: "bearer" | "session";
   private readonly fetchImpl: typeof fetch;
+  private readonly retryBaseMs: number;
   private authHeaders(): Record<string, string> { return this.auth === "bearer" ? { Authorization: `Bearer ${this.token}` } : {}; }
 
   constructor(cfg: DrimeConfig) {
     this.auth = cfg.auth ?? "bearer";
     if (!cfg.token && this.auth === "bearer") throw new Error("DrimeClient: token is required (DRIME_API_TOKEN).");
+    this.retryBaseMs = cfg.retryBaseMs ?? 1000;
     this.fetchImpl = cfg.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
     this.base = (cfg.base ?? "https://app.drime.cloud/api/v1").replace(/\/$/, "");
     this.token = cfg.token;
@@ -57,7 +61,7 @@ export class DrimeClient {
     // Retry transient rate/WAF blocks: 429, 503, and 403 served as an HTML
     // challenge page (Cloudflare) rather than a JSON auth error.
     const maxRetries = 5;
-    const backoff = (attempt: number) => new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** attempt, 30000) + Math.random() * 500));
+    const backoff = (attempt: number) => new Promise((r) => setTimeout(r, this.retryBaseMs ? Math.min(this.retryBaseMs * 2 ** attempt, 30000) + Math.random() * 500 : 0));
     for (let attempt = 0; ; attempt++) {
       let res: Response;
       try {
@@ -264,7 +268,7 @@ function fieldConfig(p: IRProperty): unknown {
 }
 
 /** Re-host image urls inside a BlockNote doc (row-note bodies), in place. */
-async function rehostBlockNoteImages(blocks: any[], resolve: (u: string) => Promise<string | undefined>): Promise<void> {
+export async function rehostBlockNoteImages(blocks: any[], resolve: (u: string) => Promise<string | undefined>): Promise<void> {
   for (const b of blocks ?? []) {
     if (b?.type === "image" && typeof b?.props?.url === "string" && b.props.url) {
       const u = await resolve(b.props.url); if (u) b.props.url = u;
@@ -365,7 +369,8 @@ function coerceCell(p: IRProperty, v: IRCell): unknown {
  * the database id and its default view id (for embedding an inlineDatabase
  * block). Shared by the single-DB target and the recursive migrator.
  */
-export async function buildDatabaseOnNote(client: DrimeClient, noteId: string, db: IRDatabase): Promise<{ dbId: string; viewId: string }> {
+export async function buildDatabaseOnNote(client: DrimeClient, noteId: string, db: IRDatabase): Promise<{ dbId: string; viewId: string; rowIds: (string | undefined)[]; fieldIds: Record<string, string> }> {
+  const rowIds: (string | undefined)[] = [];
   const title = db.title || "Imported database";
   const created = await client.createDatabase(noteId, title);
   const dbId: string = created.id;
@@ -445,7 +450,8 @@ export async function buildDatabaseOnNote(client: DrimeClient, noteId: string, d
       await rehostBlockNoteImages(doc, resolveUrl);
       values["__row_note"] = JSON.stringify(doc);
     }
-    await client.createRow(dbId, values);
+    const made = await client.createRow(dbId, values);
+    rowIds.push(made?.id);
   }
 
   // Wire the non-grid view to the field that drives it: gallery -> cover,
@@ -468,7 +474,9 @@ export async function buildDatabaseOnNote(client: DrimeClient, noteId: string, d
       try { await client.updateView(dbId, nonGridViewId, { name: label, type: viewType, config }); } catch { /* ignore */ }
     }
   }
-  return { dbId, viewId: defaultViewId };
+  const fieldIds: Record<string, string> = {};
+  for (const [name, f] of fieldByName) fieldIds[name] = (f as any).id;
+  return { dbId, viewId: defaultViewId, rowIds, fieldIds };
 }
 
 export function inlineDatabaseBlock(dbId: string, viewId: string): Record<string, unknown> {

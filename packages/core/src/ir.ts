@@ -72,6 +72,7 @@ export type IRPage = {
   blocks: IRBlock[];
   sourceId?: string;    // original id in the source system
   sourceUrl?: string;
+  editedAt?: string;    // source last-edited time (ISO), for incremental sync
   // Set when the page IS a database page (Notion collection_view_page): the page
   // becomes a target note hosting this database. `blocks` then holds any extra
   // body (description, child_page rows that have their own content).

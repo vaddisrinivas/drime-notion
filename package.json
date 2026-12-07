@@ -17,7 +17,8 @@
     "test:facade": "node test/facade.test.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"test/unit/*.test.ts\"",
-    "build": "npm run build -w @drime-notion/extension"
+    "build": "npm run build -w @drime-notion/extension",
+    "test:live": "node --env-file-if-exists=.env --test --test-concurrency=1 \"test/live/*.live.test.ts\""
   },
   "engines": {
     "node": ">=22"
