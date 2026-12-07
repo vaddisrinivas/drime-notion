@@ -12,6 +12,12 @@ Markdown ─┼─▶  IR  ─▶ .drime.json ─┼──▶ Notion
 Drime ───┘       (the hub)        └──▶ (file)
 ```
 
+## Demo
+
+[![drime-notion demo](demo/drime-notion-demo.gif)](demo/drime-notion-demo.mp4)
+
+> **[▶ Watch with audio (54s)](demo/drime-notion-demo.mp4)** — the migration, the IR engine, and database rows that keep their page bodies. Made with [framecraft](https://github.com/vaddisrinivas/framecraft): one prompt, no screen recording.
+
 ## Monorepo layout
 
 | Package | What it is |

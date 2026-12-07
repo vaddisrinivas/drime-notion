@@ -3,6 +3,10 @@
 Chrome MV3 extension — the second shell over [`@drime-notion/core`](../core). Same
 engine as the CLI; only the I/O layer differs.
 
+[![drime-notion demo](../../demo/drime-notion-demo.gif)](../../demo/drime-notion-demo.mp4)
+
+> **[▶ Watch with audio (54s)](../../demo/drime-notion-demo.mp4)** — the shared engine this extension runs on, in action. ([project README](../../README.md))
+
 ## Why an extension (and not a website)
 
 A plain web page can't do this:
