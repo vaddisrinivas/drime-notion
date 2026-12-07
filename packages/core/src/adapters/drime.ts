@@ -1,4 +1,4 @@
-import type { IRPage, IRDatabase, IRProperty, IRPropertyType, IRCell } from "../ir.ts";
+import type { IRPage, IRDatabase, IRProperty, IRPropertyType, IRCell, IRBlock } from "../ir.ts";
 import { pagePlainText } from "../ir.ts";
 import { uuid } from "../uuid.ts";
 import type { SourceAdapter, TargetAdapter, WriteResult, PageRef } from "./types.ts";
@@ -212,6 +212,14 @@ export class DrimeClient {
     return this.unwrap(await this.req("POST", `${this.dbUrl(dbId)}/rows`, { values }), "row", "data");
   }
 
+  /** Update one row's values. Drime MERGES the given `values` into the row
+   *  (unsent fields are preserved), so this is safe for a partial patch such as
+   *  setting only "__row_note". Verified against the live editor's save call. */
+  async updateRow(dbId: string, rowId: string, values: Record<string, unknown>): Promise<any> {
+    const q = this.workspaceId ? `?workspaceId=${this.workspaceId}&_method=PUT` : `?_method=PUT`;
+    return this.unwrap(await this.req("POST", `${this.dbUrl(dbId)}/rows/${rowId}${q}`, { values }), "row", "data");
+  }
+
   async listRows(dbId: string, viewId?: string): Promise<any[]> {
     const arr = this.unwrap(await this.req("GET", `${this.dbUrl(dbId)}/rows${viewId ? "?view_id=" + viewId : ""}`), "rows", "data");
     return Array.isArray(arr) ? arr : [];
@@ -248,6 +256,24 @@ async function rehostBlockNoteImages(blocks: any[], resolve: (u: string) => Prom
     }
     if (Array.isArray(b?.children)) await rehostBlockNoteImages(b.children, resolve);
   }
+}
+
+/** Backfill one existing row's page body (the row-note) from IR blocks.
+ *  Converts to a BlockNote doc, re-hosts its images into Drime, and PUTs it as
+ *  the "__row_note" value (a merge, so the row's column values are preserved).
+ *  Used to add bodies to a database that was migrated before bodies were
+ *  carried, without recreating the rows. Pass a no-op `resolveUrl` to keep
+ *  external image urls as-is. */
+export async function writeRowBody(
+  client: DrimeClient,
+  dbId: string,
+  rowId: string,
+  body: IRBlock[],
+  resolveUrl: (u: string) => Promise<string | undefined> = async (u) => u,
+): Promise<void> {
+  const doc = body.map(blockToBlockNote);
+  await rehostBlockNoteImages(doc, resolveUrl);
+  await client.updateRow(dbId, rowId, { __row_note: JSON.stringify(doc) });
 }
 
 function coerceCell(p: IRProperty, v: IRCell): unknown {
