@@ -348,7 +348,7 @@ async function cmdDoctor() {
   const dt = process.env.DRIME_API_TOKEN;
   if (!dt) add("drime token", false, "DRIME_API_TOKEN not set");
   else {
-    try { const n = await drimeClient().listNotes(); add("drime token", true, `ok — ${n.length} note(s) visible, workspace ${process.env.DRIME_WORKSPACE_ID ?? 0}`); }
+    try { const c = drimeClient(); await c.me(); const n = await c.listNotes(); add("drime token", true, `ok — ${n.length} note(s) visible, workspace ${process.env.DRIME_WORKSPACE_ID ?? 0}`); }
     catch (e: any) { add("drime token", false, String(e?.message ?? e).slice(0, 160)); }
   }
   const nt = process.env.NOTION_TOKEN;

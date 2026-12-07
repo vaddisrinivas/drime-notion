@@ -46,6 +46,7 @@ export function installFakeDrime(opts: { wafPattern?: RegExp; passthrough?: type
     if (opts.wafPattern && raw && opts.wafPattern.test(raw)) return new Response("<!DOCTYPE html><html>blocked</html>", { status: 403 });
 
     let m: RegExpExecArray | null;
+    if (path === "/users/me" && method === "GET") return json({ user: { id: 1, email: "fake@example.test" } });
     // uploads
     if (path === "/uploads" && method === "POST") { const fid = String(++seq); uploads.push(fid); return json({ fileEntry: { id: fid } }); }
     // notes

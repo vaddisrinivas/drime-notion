@@ -12,7 +12,8 @@ Move pages, databases and whole page trees between Notion and Drime Pages.
 | --- | --- |
 | `storage` | Saves the user's Drime / Notion tokens, workspace id and options in `chrome.storage.local` so they do not have to be re-entered. Never synced and never sent anywhere except the two services. |
 | `activeTab` | When the user opens the popup, reads the URL of the active tab to prefill the source field if it is a Notion or Drime page. Nothing else is read from the tab. |
-| `cookies` | Only for the optional, off-by-default "use my Drime login" session mode: reads the app.drime.cloud `XSRF-TOKEN` cookie so requests from the extension are accepted by Drime. Unused when an API token is configured. |
+| `cookies` | Only for the optional, off-by-default, EXPERIMENTAL "use my Drime login" session mode: reads the app.drime.cloud `XSRF-TOKEN` cookie. Testing shows Drime currently rejects cookie-session requests from the extension origin, so this mode does not work yet; consider dropping this permission before store submission. Unused when an API token is configured. |
+| `identity` | Notion OAuth sign-in via `chrome.identity.launchWebAuthFlow`. The token exchange runs on a separate server so the client secret never ships in the extension. |
 | Host `https://api.notion.com/*` | Notion's official API; the extension's background worker calls it directly (the API has no CORS headers for web pages). |
 | Host `https://www.notion.so/*` and `https://*.notion.site/*` | Reads pages the user chooses to migrate, including published pages through Notion's public page API, and detects Notion URLs. |
 | Host `https://app.drime.cloud/*` | Drime's API and app; creates and reads the notes, databases and uploads involved in a transfer. |

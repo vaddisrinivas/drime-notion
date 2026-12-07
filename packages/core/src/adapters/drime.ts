@@ -150,6 +150,13 @@ export class DrimeClient {
     await this.req("POST", `${this.notesUrl}/${id}?_method=DELETE`);
   }
 
+  /** Prove the credentials work: GET /users/me is 401 unless authenticated
+   *  (unlike GET notes, which answers 200 with an empty list). */
+  async me(): Promise<any> {
+    const r = await this.req("GET", `${this.base}/users/me`);
+    return r?.user ?? r;
+  }
+
   async listNotes(): Promise<any[]> {
     const arr = this.unwrap(await this.req("GET", this.notesUrl), "notes", "data");
     return Array.isArray(arr) ? arr : [];

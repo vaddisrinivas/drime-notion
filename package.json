@@ -17,7 +17,7 @@
     "demo:db": "node packages/cli/src/cli.ts import --from notion-json --file samples/notion-database.json --to drime",
     "test:facade": "node --test test/live/facade.live.test.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test \"test/unit/*.test.ts\"",
+    "test": "node --test \"test/unit/*.test.ts\" \"test/extension/*.test.ts\"",
     "build": "npm run build:packages && npm run build -w @drime-notion/extension",
     "test:live": "node --env-file-if-exists=.env --test --test-concurrency=1 \"test/live/*.live.test.ts\"",
     "build:packages": "node scripts/build-packages.mjs",
