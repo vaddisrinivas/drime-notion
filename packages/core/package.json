@@ -1,6 +1,6 @@
 {
   "name": "@drime-notion/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Portable Notion<->Drime engine: canonical IR, block/database mappers, the .drime.json hub, and fetch-only network clients. No node:* imports, so it runs in Node, the browser, and an extension service worker.",
   "type": "module",
   "exports": {

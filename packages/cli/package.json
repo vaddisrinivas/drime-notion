@@ -1,6 +1,6 @@
 {
   "name": "drime-notion",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Migrate, back up and sync Notion <-> Drime Pages from the command line (page trees, databases, row bodies). Includes a Notion-API-compatible facade server.",
   "type": "module",
   "bin": {

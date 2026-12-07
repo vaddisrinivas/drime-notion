@@ -1,7 +1,7 @@
 {
   "name": "drime-notion-monorepo",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Notion <-> Drime Pages interoperability. One portable engine, two shells (CLI + Chrome extension).",
   "type": "module",
   "workspaces": [

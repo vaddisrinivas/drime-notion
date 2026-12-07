@@ -3,6 +3,30 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.2.0](https://github.com/vaddisrinivas/drime-notion/compare/v0.1.0...v0.2.0) (2026-12-07)
+
+
+### Features
+
+* **core:** add updateRow + writeRowBody for row-body backfill ([ec29280](https://github.com/vaddisrinivas/drime-notion/commit/ec292800a3f1f1b556d3a266ad1c2eefd82e4a52))
+* **core:** fidelity 0.3 — relations, views, files, mentions, comments, synced blocks ([869f64b](https://github.com/vaddisrinivas/drime-notion/commit/869f64be04851a9eb91b1d8afc6596682b512b75))
+* **core:** migration engine in core, shared ID map, live test harness ([46872b1](https://github.com/vaddisrinivas/drime-notion/commit/46872b1b600dd735f47ecad5fea02acc9ade83c0))
+* **core:** row-body backfill (updateRow + writeRowBody) ([b94d0b9](https://github.com/vaddisrinivas/drime-notion/commit/b94d0b9ef45cf2ac9183c7c08364895c362ccba5))
+* distribution + docs: SEA binaries, release/CI workflows, Action, Homebrew, VitePress docs, store assets ([d607672](https://github.com/vaddisrinivas/drime-notion/commit/d607672b6916fdfd14df37759651f866a4f3770c))
+* **extension:** core migrateTree + resume, real-browser e2e, Firefox build, Notion OAuth ([3a23b28](https://github.com/vaddisrinivas/drime-notion/commit/3a23b28299c68154c7b9a22ee746412082bf728e))
+* file formats — Markdown/Obsidian, Confluence, Google Docs, ENEX importers; Markdown/HTML/PDF exporters ([75117ef](https://github.com/vaddisrinivas/drime-notion/commit/75117ef8de25b644434e2093113c9c28c802f903))
+* production-ready CLI, extension tree migrate, tests + CI ([b8c70c1](https://github.com/vaddisrinivas/drime-notion/commit/b8c70c13344348ea34e136820ae2b0e477acf5d2))
+* **sync:** incremental + two-way sync, conflicts, deletes, watch, diff ([6aae646](https://github.com/vaddisrinivas/drime-notion/commit/6aae6461af0d5d4d5283897e75c67bfdfa831771))
+
+
+### Bug Fixes
+
+* **core:** blockNotePlain no longer crashes on table blocks ([a5d62ed](https://github.com/vaddisrinivas/drime-notion/commit/a5d62edb676db9e3f81fcd564bc201a5f7fcf437))
+* **core:** cancel while loading row bodies no longer drops the database on resume ([6562fd2](https://github.com/vaddisrinivas/drime-notion/commit/6562fd2b431b41b5fb75a82dd920d9cd6bb44d28))
+* doctor proves Drime auth via /users/me; run extension unit tests in npm test ([e75284b](https://github.com/vaddisrinivas/drime-notion/commit/e75284bd0e963be73a7f64ab70e9decbcc1694c7))
+* **test:** resolve @drime-notion/core to source in tests (CI has no dist/) ([ca3aeba](https://github.com/vaddisrinivas/drime-notion/commit/ca3aebac8ffa78036e1d03f02c0281705c8e8c66))
+* typecheck from clean checkout, hermetic MCP test, mcp README ([70d1ad7](https://github.com/vaddisrinivas/drime-notion/commit/70d1ad751b53f379681b3698a1ae85ead497f93e))
+
 ## [Unreleased]
 
 ### Added

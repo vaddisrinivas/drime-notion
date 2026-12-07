@@ -1,6 +1,6 @@
 {
   "name": "@drime-notion/extension",
-  "version": "0.3.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Chrome MV3 extension over @drime-notion/core: Notion<->Drime page moves and whole-tree Notion->Drime migration (sub-pages, databases, row bodies) from inside either app.",
   "type": "module",
