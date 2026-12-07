@@ -2,7 +2,7 @@ import type { IRPage, IRDatabase, IRProperty, IRPropertyType, IRCell } from "../
 import { pagePlainText } from "../ir.ts";
 import { uuid } from "../uuid.ts";
 import type { SourceAdapter, TargetAdapter, WriteResult, PageRef } from "./types.ts";
-import { pageToBlockNote } from "../mapping/ir-to-blocknote.ts";
+import { pageToBlockNote, blockToBlockNote } from "../mapping/ir-to-blocknote.ts";
 import { blockNoteDocToIR } from "../mapping/blocknote-to-ir.ts";
 
 /**
@@ -240,6 +240,16 @@ function fieldConfig(p: IRProperty): unknown {
   return {};
 }
 
+/** Re-host image urls inside a BlockNote doc (row-note bodies), in place. */
+async function rehostBlockNoteImages(blocks: any[], resolve: (u: string) => Promise<string | undefined>): Promise<void> {
+  for (const b of blocks ?? []) {
+    if (b?.type === "image" && typeof b?.props?.url === "string" && b.props.url) {
+      const u = await resolve(b.props.url); if (u) b.props.url = u;
+    }
+    if (Array.isArray(b?.children)) await rehostBlockNoteImages(b.children, resolve);
+  }
+}
+
 function coerceCell(p: IRProperty, v: IRCell): unknown {
   if (v === null || v === undefined) return null;
   switch (p.type) {
@@ -329,6 +339,14 @@ export async function buildDatabaseOnNote(client: DrimeClient, noteId: string, d
     if (coverFieldId && row.cover) {
       const url = await resolveUrl(row.cover);
       if (url) values[coverFieldId] = url;
+    }
+    // Row page body -> Drime row-note. Stored as a stringified BlockNote doc in
+    // the special "__row_note" value (same shape as a page's content_json), so
+    // the body renders when the row is opened.
+    if (row.body?.length) {
+      const doc = row.body.map(blockToBlockNote);
+      await rehostBlockNoteImages(doc, resolveUrl);
+      values["__row_note"] = JSON.stringify(doc);
     }
     await client.createRow(dbId, values);
   }

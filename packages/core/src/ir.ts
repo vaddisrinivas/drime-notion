@@ -117,6 +117,7 @@ export type IRRow = {
   title: string;
   cells: Record<string, IRCell>; // keyed by property name (excluding the title prop)
   cover?: string;                // page/card cover image url (galleries)
+  body?: IRBlock[];              // the row's own page body (Notion rows are pages)
 };
 
 export type IRDatabaseViewType = "grid" | "gallery" | "board" | "list" | "calendar";

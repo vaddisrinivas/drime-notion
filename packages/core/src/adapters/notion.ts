@@ -128,7 +128,17 @@ export class NotionSource implements SourceAdapter {
   async getDatabase(id: string): Promise<IRDatabase> {
     const def = await this.client.getDatabaseDef(id);
     const pages = await this.client.queryDatabase(id);
-    return notionDatabaseToIR(def, pages);
+    const db = notionDatabaseToIR(def, pages);
+    // Notion rows ARE pages: pull each row's page body so it carries over as the
+    // Drime row-note. Rows map 1:1 with `pages` in order.
+    for (let i = 0; i < pages.length; i++) {
+      try {
+        const blocks = await this.client.getChildren(pages[i].id);
+        const body = notionBlocksToIR(blocks);
+        if (body.length && db.rows[i]) db.rows[i].body = body;
+      } catch { /* a row without a readable body is left bodyless */ }
+    }
+    return db;
   }
 }
 
