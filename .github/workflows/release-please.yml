@@ -50,7 +50,7 @@ jobs:
             echo "::notice title=npm publish skipped::NPM_TOKEN secret is not set. Add an npm automation token to publish."
             echo "run=false" >> "$GITHUB_OUTPUT"
           else echo "run=true" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.gate.outputs.run == 'true'
       - uses: actions/setup-node@v4
         if: steps.gate.outputs.run == 'true'
