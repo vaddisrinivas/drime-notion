@@ -19,6 +19,8 @@
 | **Claude / MCP** | [`@drime-notion/mcp`](packages/mcp) |
 | **CI backup** | the [GitHub Action](docs/github-action.md) in this repo (`action.yml`) |
 
+> npm, Homebrew, release binaries and the Web Store listing are prepared but **not published yet**. Until they are, run from a clone: `npm install && node packages/cli/src/cli.ts --help`.
+
 ## Quickstart
 
 ```sh
@@ -29,17 +31,61 @@ drime-notion migrate --url https://your.notion.site/Wiki-abc123             # do
 
 Private workspace: `drime-notion migrate --from notion --page <id>` with `NOTION_TOKEN` (share the page with your integration). Single pages: `export` / `apply` / `move` via the portable `.drime.json` hub. Everything else is in `drime-notion --help` (the [CLI reference](docs/cli.md) is generated from it).
 
-### Keep in sync, import, export
+## Features
 
+▶ **[Watch the 2-minute tour](demo/drime-notion-demo.mp4)**: every feature below in one video.
+
+### Migrate a whole workspace
 ```sh
-drime-notion diff  --from notion --page <id> [--two-way]                     # read-only: what changed where
-drime-notion sync  --from notion --page <id> [--two-way] [--on-conflict skip|notion-wins|drime-wins|newest-wins]
-drime-notion sync  --from notion --page <id> --watch --interval 300          # keep a backup current
-drime-notion import-files --from markdown|obsidian|confluence|gdoc|enex --path <file|folder|zip> [--to drime|notion]
-drime-notion export-files --to markdown|obsidian|html|pdf --page <drime id> [--recursive]
+drime-notion migrate --url https://your.notion.site/Wiki-abc123 --dry-run   # plan: pages, databases, rows
+drime-notion migrate --url https://your.notion.site/Wiki-abc123             # do it; Ctrl-C and re-run resumes
+drime-notion migrate --from notion --page <id> --incremental               # private workspace, only what changed
+drime-notion rollback --manifest .drime-notion/manifests/<root>-ws0.json --yes   # undo -> Drime trash
 ```
+Whole page trees with nested sub-pages, databases with **every row's page body**, images re-hosted, and each page **verified** after writing. Blocks a host firewall rejects are isolated one by one, so the rest of the page still lands.
 
-Two-way sync is opt-in; without `--two-way`, Drime-side edits are reported and never overwritten. Conflicts are skipped and reported by default.
+### Keep both sides in sync
+```sh
+drime-notion diff --from notion --page <id> --two-way                      # read-only: what changed where
+drime-notion sync --from notion --page <id> --two-way --on-conflict skip   # push + pull, conflicts reported
+drime-notion sync --from notion --page <id> --watch --interval 300         # a backup that keeps itself current
+```
+Changes are detected by content hash, not timestamps, so there are no false conflicts. Two-way sync is opt-in. `--on-conflict` accepts `skip` (the default), `notion-wins`, `drime-wins` or `newest-wins`. Deletes are only reported unless you pass `--propagate-deletes`.
+
+### High-fidelity structure
+| | |
+|---|---|
+| **Databases** | Columns, rows, row bodies, inline databases in both directions |
+| **Relations** | Real Drime relation fields (including self-relations), linked after all databases exist |
+| **Views** | Grid, board and gallery views, with filters, sorts, grouping and hidden columns; status groups |
+| **Values** | Formula and rollup results, person fields (matched by email), files, PDFs, audio and video |
+| **Text** | Page mentions point to the migrated page, synced blocks, bookmark captions, comments as callouts |
+
+The full block-by-block list is in the [fidelity matrix](docs/fidelity.md).
+
+### Import from anywhere, export to anything
+```sh
+drime-notion import-files --from obsidian   --path ~/Vault --as-database   # folders, [[wikilinks]], front-matter
+drime-notion import-files --from confluence --path space-export.zip
+drime-notion import-files --from gdoc       --path doc.zip
+drime-notion import-files --from enex       --path notebook.enex --to notion
+drime-notion export-files --to pdf      --page <drime id> --recursive
+drime-notion export-files --to obsidian --page <drime id> --recursive --out ./vault
+```
+Imports: Markdown, Obsidian, Confluence (HTML or XML export), Google Docs (HTML export) and Evernote ENEX. Exports: Markdown, Obsidian, HTML and PDF (PDF uses your local Chromium). Every import into Drime prints a `rollback` command that undoes it.
+
+### No terminal needed: the browser extension
+<p><img src="packages/extension/store-assets/popup.png" width="49%"> <img src="packages/extension/store-assets/job.png" width="49%"></p>
+
+Paste any Notion or Drime link to move a single page in either direction, or migrate a whole tree with live progress, Cancel and Resume. It works in Chrome and Edge, and there is a Firefox build (`npm run build:firefox -w @drime-notion/extension`).
+
+### Automate it
+- **Claude / MCP:** the [`@drime-notion/mcp`](docs/mcp.md) server lets Claude migrate, diff, back up and diagnose. Writes are dry-run by default.
+- **GitHub Action:** a [nightly incremental Notion backup to Drime](docs/github-action.md), with the ID map kept between runs.
+- **Notion-API-compatible facade:** point an existing Notion SDK at Drime ([below](#notion-api-compatible-facade)).
+
+### Tested against the real thing
+182 offline tests, 17 live tests against the real Notion and Drime APIs, and 12 end-to-end tests of the extension in real Chromium. The live tests tag everything they create and clean it up afterwards.
 
 ## Why you can trust a migration
 
