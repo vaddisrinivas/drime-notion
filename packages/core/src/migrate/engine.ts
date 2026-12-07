@@ -103,10 +103,14 @@ export function blockNotePlain(blocks: any[]): string {
   const out: string[] = [];
   const walk = (bs: any[]) => {
     for (const b of bs ?? []) {
-      for (const c of b?.content ?? []) {
-        if (typeof c?.text === "string") out.push(c.text);
-        else if (Array.isArray(c?.content)) for (const l of c.content) if (typeof l?.text === "string") out.push(l.text);
-      }
+      const inline = (cs: any) => {
+        for (const c of Array.isArray(cs) ? cs : []) {
+          if (typeof c?.text === "string") out.push(c.text);
+          else if (Array.isArray(c?.content)) for (const l of c.content) if (typeof l?.text === "string") out.push(l.text);
+        }
+      };
+      if (Array.isArray(b?.content)) inline(b.content);
+      else if (Array.isArray(b?.content?.rows)) for (const r of b.content.rows) for (const cell of r?.cells ?? []) inline(Array.isArray(cell) ? cell : cell?.content);
       if (Array.isArray(b?.children)) walk(b.children);
     }
   };

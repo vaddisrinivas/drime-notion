@@ -159,3 +159,11 @@ test("a failed body write is recorded and retried by the next run", async (t) =>
   assert.equal(store.data.root.done, true);
   assert.equal(store.data.root.error, undefined);
 });
+
+test("blockNotePlain handles table blocks (tableContent rows)", async () => {
+  const { blockNotePlain } = await import("../../packages/core/src/index.ts");
+  const table = { type: "table", content: { type: "tableContent", rows: [
+    { cells: [[{ type: "text", text: "h1" }], { type: "tableCell", content: [{ type: "text", text: "h2" }] }] },
+  ] }, children: [] };
+  assert.equal(blockNotePlain([{ type: "paragraph", content: [{ type: "text", text: "a" }] }, table]), "a\nh1\nh2");
+});
