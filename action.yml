@@ -58,7 +58,7 @@ runs:
         node-version: 22
 
     - name: Restore ID map
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: .drime-notion/manifests
         key: drime-notion-idmap-${{ github.run_id }}
@@ -107,7 +107,7 @@ runs:
 
     - name: Save ID map
       if: ${{ always() && inputs.dry-run != 'true' }}
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: .drime-notion/manifests
         key: drime-notion-idmap-${{ github.run_id }}
