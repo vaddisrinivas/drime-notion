@@ -114,7 +114,7 @@ runs:
 
     - name: Upload ID map
       if: ${{ always() && inputs.dry-run != 'true' }}
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: ${{ inputs.artifact-name }}
         path: .drime-notion/manifests
